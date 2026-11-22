@@ -16,9 +16,15 @@ public class HumanChestCompressor : MonoBehaviour
     [Header("Body Reaction")]
     [Tooltip("ลากกระดูกหน้าอก/สันหลัง (Spine/Chest) ของโมเดลมาใส่")]
     public Transform chestBone;
+    public Transform chestBone2;
+    public Transform chestBone3;
     [Tooltip("ระยะยุบตัวของกระดูก (ปรับทิศทางตามแกนของโมเดล)")]
-    public Vector3 compressOffset = new Vector3(0, -0.00f, 0); // ประมาณ 3 ซม.
+    public Vector3 compressOffset = new Vector3(0, -0.01f, -0.02f);
+    public Vector3 compressOffset2 = new Vector3(0, 0.01f, 0f); 
     private Vector3 initialBonePos;
+    private Vector3 initialBonePos2;
+    private Vector3 initialBonePos3;
+
 
     void Start()
     {
@@ -31,6 +37,14 @@ public class HumanChestCompressor : MonoBehaviour
         if (chestBone != null)
         {
             initialBonePos = chestBone.localPosition;
+        }
+        if (chestBone2 != null)
+        {
+            initialBonePos2 = chestBone2.localPosition;
+        }
+        if (chestBone3 != null)
+        {
+            initialBonePos3 = chestBone3.localPosition;
         }
     }
 
@@ -57,7 +71,18 @@ public class HumanChestCompressor : MonoBehaviour
         // 2. เลื่อนกระดูกหน้าอกยุบลงตามแรงกดจริงแบบ Real-time
         if (chestBone != null)
         {
+            
             chestBone.localPosition = initialBonePos + (compressOffset * normalizedProgress);
+        }
+        if (chestBone2 != null)
+        {
+            
+            chestBone2.localPosition = initialBonePos2 + (compressOffset2 * normalizedProgress);
+        }
+        if (chestBone3 != null)
+        {
+            
+            chestBone3.localPosition = initialBonePos3 + (compressOffset2 * normalizedProgress);
         }
     }
 }

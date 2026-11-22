@@ -28,7 +28,7 @@ public class ESP32Receiver : MonoBehaviour
     public TextMeshProUGUI hudBpmText;
 
     [Header("Network Settings")]
-    public int listenPort = 8888;
+    public int listenPort = 8055;
 
     [Header("Telemetry Monitoring")]
     public int latestPacketId = 0;

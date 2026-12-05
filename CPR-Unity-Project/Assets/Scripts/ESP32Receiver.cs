@@ -33,6 +33,10 @@ public class ESP32Receiver : MonoBehaviour
     [Tooltip("พอร์ต UDP ฝั่ง ESP32 สำหรับรับคำสั่ง 'b' ตั้ง baseline (ค่าเริ่มต้น 8055)")]
     public int espCommandPort = 8055;
 
+    [Header("Hardware Depth Calibration")]
+    [Tooltip("ตัวคูณปรับสัดส่วนระยะกดจากฮาร์ดแวร์จริงให้เข้ากับสเกล 0-7 cm (1.6x ทำให้น้ำหนักกดสุด ~3.4 cm แสดงในช่วงเป้าหมาย 5.0-6.0 cm)")]
+    public float depthScaleMultiplier = 1.6f;
+
     [Header("Telemetry Monitoring")]
     public int latestPacketId = 0;
     public int rawPressure = 0;
@@ -129,7 +133,11 @@ public class ESP32Receiver : MonoBehaviour
                         int.TryParse(tokens[1], out int pressVal) &&
                         long.TryParse(tokens[2], out long tMs))
                     {
-                        float normalizedDepth = Mathf.Clamp01(pressVal / 4095f);
+                        bool isLocalMock = IPAddress.IsLoopback(remoteEndPoint.Address);
+                        float scale = isLocalMock ? 1f : (depthScaleMultiplier > 0.1f ? depthScaleMultiplier : 0.1f);
+                        float normalizedDepth = (pressVal / 4095f) * scale;
+                        if (normalizedDepth < 0f) normalizedDepth = 0f;
+                        else if (normalizedDepth > 1f) normalizedDepth = 1f;
                         depthQueue.Enqueue(normalizedDepth);
 
                         lock (lockObject)

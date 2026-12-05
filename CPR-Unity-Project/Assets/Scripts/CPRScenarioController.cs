@@ -37,7 +37,26 @@ public class CPRScenarioController : MonoBehaviour
     public Button calibrateButton;
     public TextMeshProUGUI calibrateButtonLabel;
 
+    [Header("VR Screenshot Capture")]
+    public VRScreenshotCapture screenshotCapture;
+    public Button captureButton;
+    public Image captureIconImage;
+    public TextMeshProUGUI captureButtonLabel;
+
+    [Header("VR Video Recording")]
+    public VRVideoRecorder videoRecorder;
+    public Button recordButton;
+    public Image recordButtonBackground;
+    public Image recordIconImage;
+    public Sprite recordIdleSprite;
+    public Sprite recordActiveSprite;
+
     private Coroutine calibrateFeedbackCoroutine;
+    private Coroutine captureFeedbackCoroutine;
+    private static readonly Color CaptureIdleIconColor = new Color(0.961f, 0.961f, 0.961f, 1f);
+    private static readonly Color CaptureSuccessColor = new Color(0.29f, 0.87f, 0.50f, 1f);
+    private static readonly Color RecordIdleBgColor = new Color(0.169f, 0.169f, 0.169f, 1f);
+    private static readonly Color RecordActiveBgColor = new Color(0.80f, 0.14f, 0.14f, 1f);
 
     void Start()
     {
@@ -49,6 +68,12 @@ public class CPRScenarioController : MonoBehaviour
 
         if (espReceiver == null)
             espReceiver = FindFirstObjectByType<ESP32Receiver>();
+
+        if (screenshotCapture == null)
+            screenshotCapture = FindFirstObjectByType<VRScreenshotCapture>();
+
+        if (videoRecorder == null)
+            videoRecorder = FindFirstObjectByType<VRVideoRecorder>();
 
         cprManager.currentState = CPRLogicManager.ScenarioState.FindScene;
         cprManager.OnStateChanged += HandleStateChanged;
@@ -64,6 +89,21 @@ public class CPRScenarioController : MonoBehaviour
 
         if (calibrateButton != null)
             calibrateButton.onClick.AddListener(OnCalibratePressed);
+
+        if (captureButton != null)
+            captureButton.onClick.AddListener(OnCapturePressed);
+
+        if (recordButton != null)
+            recordButton.onClick.AddListener(OnRecordPressed);
+
+        if (screenshotCapture != null)
+            screenshotCapture.OnScreenshotCaptured += HandleScreenshotCaptured;
+
+        if (videoRecorder != null)
+        {
+            videoRecorder.OnRecordingStateChanged += HandleRecordingStateChanged;
+            HandleRecordingStateChanged(videoRecorder.IsRecording);
+        }
 
         if (summaryPanel != null)
             summaryPanel.SetActive(false);
@@ -90,6 +130,18 @@ public class CPRScenarioController : MonoBehaviour
 
         if (calibrateButton != null)
             calibrateButton.onClick.RemoveListener(OnCalibratePressed);
+
+        if (captureButton != null)
+            captureButton.onClick.RemoveListener(OnCapturePressed);
+
+        if (recordButton != null)
+            recordButton.onClick.RemoveListener(OnRecordPressed);
+
+        if (screenshotCapture != null)
+            screenshotCapture.OnScreenshotCaptured -= HandleScreenshotCaptured;
+
+        if (videoRecorder != null)
+            videoRecorder.OnRecordingStateChanged -= HandleRecordingStateChanged;
     }
 
     private void OnNextPressed()
@@ -117,6 +169,12 @@ public class CPRScenarioController : MonoBehaviour
 
         if (calibrateButton != null)
             calibrateButton.gameObject.SetActive(state != CPRLogicManager.ScenarioState.Summary);
+
+        if (captureButton != null && (infoModalPanel == null || !infoModalPanel.activeSelf))
+            captureButton.gameObject.SetActive(true);
+
+        if (recordButton != null && (infoModalPanel == null || !infoModalPanel.activeSelf))
+            recordButton.gameObject.SetActive(true);
 
         bool isHandTrackingStep = state == CPRLogicManager.ScenarioState.HandTrackingSetup;
         if (handTrackingPanel != null)
@@ -158,14 +216,14 @@ public class CPRScenarioController : MonoBehaviour
 
         handTrackingText.text =
             "<size=122%><b><color=#FFFFFF>PICO 4 HAND TRACKING SETUP</color></b></size>\n" +
-            "<color=#D4D4D4>Turn off your PICO 4 controllers so Hand Tracking can activate automatically before the chest compression test.</color>\n\n" +
+            "<color=#D4D4D4>Turn off your PICO 4 controllers so Hand Tracking activates automatically before testing.</color>\n\n" +
             "<b><color=#FAFAFA>1. Turn Off PICO 4 Controllers</color></b>\n" +
             "<color=#D4D4D4>Hold the PICO / Power button on both controllers to switch them off (or place them aside).</color>\n\n" +
-            "<b><color=#FAFAFA>2. Verify Hand Tracking Active</color></b>\n" +
-            "<color=#D4D4D4>Raise both hands in front of the headset until your tracked hands appear cleanly.</color>\n\n" +
+            "<b><color=#FAFAFA>2. Verify Hand Tracking & Laser Ray</color></b>\n" +
+            "<color=#D4D4D4>Raise both hands in front of you. Point at any button with the Hand Ray (Pinch or hold 1s) or Gaze Dot.</color>\n\n" +
             "<b><color=#4ADE80>3. Warm-Up Practice on Camera HUD</color></b>\n" +
             "<color=#D4D4D4>You can press the manikin now to preview Depth and BPM on the top-right HUD. Official scoring starts on the next screen.</color>\n\n" +
-            "<color=#FACC15>Gaze at \"Start CPR\" below for 1 second to begin the scored test.</color>";
+            "<color=#FACC15>Pinch or gaze at \"Start CPR\" below for 1 second to begin the scored test.</color>";
     }
 
     private void UpdateIllustration(CPRLogicManager.ScenarioState state)
@@ -274,6 +332,10 @@ public class CPRScenarioController : MonoBehaviour
         infoModalPanel.SetActive(true);
         if (infoButton != null)
             infoButton.gameObject.SetActive(false);
+        if (captureButton != null)
+            captureButton.gameObject.SetActive(false);
+        if (recordButton != null)
+            recordButton.gameObject.SetActive(false);
         if (nextButton != null)
             nextButton.gameObject.SetActive(false);
 
@@ -307,8 +369,71 @@ public class CPRScenarioController : MonoBehaviour
             infoButton.gameObject.SetActive(cprManager != null && cprManager.currentState == CPRLogicManager.ScenarioState.Summary);
         if (calibrateButton != null)
             calibrateButton.gameObject.SetActive(cprManager != null && cprManager.currentState != CPRLogicManager.ScenarioState.Summary);
+        if (captureButton != null)
+            captureButton.gameObject.SetActive(true);
+        if (recordButton != null)
+            recordButton.gameObject.SetActive(true);
         if (nextButton != null)
             nextButton.gameObject.SetActive(true);
+    }
+
+    private void OnRecordPressed()
+    {
+        if (videoRecorder == null)
+            videoRecorder = FindFirstObjectByType<VRVideoRecorder>();
+
+        if (videoRecorder != null)
+            videoRecorder.ToggleRecording();
+    }
+
+    private void HandleRecordingStateChanged(bool isRecording)
+    {
+        if (recordButtonBackground != null)
+            recordButtonBackground.color = isRecording ? RecordActiveBgColor : RecordIdleBgColor;
+
+        if (recordIconImage != null)
+        {
+            if (isRecording && recordActiveSprite != null)
+                recordIconImage.sprite = recordActiveSprite;
+            else if (!isRecording && recordIdleSprite != null)
+                recordIconImage.sprite = recordIdleSprite;
+        }
+    }
+
+    private void OnCapturePressed()
+    {
+        if (screenshotCapture == null)
+            screenshotCapture = FindFirstObjectByType<VRScreenshotCapture>();
+
+        if (screenshotCapture != null)
+            screenshotCapture.CaptureScreenshot();
+        else
+            VRScreenshotCapture.TriggerCapture();
+    }
+
+    private void HandleScreenshotCaptured(string savedPath)
+    {
+        if (captureIconImage == null && captureButtonLabel == null) return;
+
+        if (captureFeedbackCoroutine != null)
+            StopCoroutine(captureFeedbackCoroutine);
+        captureFeedbackCoroutine = StartCoroutine(ShowCaptureFeedback());
+    }
+
+    private System.Collections.IEnumerator ShowCaptureFeedback()
+    {
+        if (captureIconImage != null)
+            captureIconImage.color = CaptureSuccessColor;
+        if (captureButtonLabel != null)
+            captureButtonLabel.text = "<color=#4ADE80>Captured!</color>";
+
+        yield return new WaitForSeconds(1.5f);
+
+        if (captureIconImage != null)
+            captureIconImage.color = CaptureIdleIconColor;
+        if (captureButtonLabel != null)
+            captureButtonLabel.text = "Capture";
+        captureFeedbackCoroutine = null;
     }
 
     private void OnCalibratePressed()

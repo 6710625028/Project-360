@@ -7,3 +7,7 @@
 [Uu]serSettings/
 .vs/
 .DS_Store
+
+# ThingsBoard access token: each person keeps their own, never commit it
+/[Aa]ssets/Resources/ThingsBoardToken.txt
+/[Aa]ssets/Resources/ThingsBoardToken.txt.meta

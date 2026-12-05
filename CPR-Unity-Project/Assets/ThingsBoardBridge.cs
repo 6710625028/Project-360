@@ -8,7 +8,10 @@ public class ThingsBoardBridge : MonoBehaviour
     public static ThingsBoardBridge Instance { get; private set; }
 
     [Header("ThingsBoard Configuration")]
-    [SerializeField] private string serverUrl = "https://eu.thingsboard.cloud/api/v1/j9dc08fokbnjanhcuojm/telemetry";
+    // The device access token lives in Assets/Resources/ThingsBoardToken.txt (gitignored, so it never reaches git).
+    // That file holds either the token alone, or a full telemetry URL for a server other than serverHost.
+    [SerializeField] private string serverHost = "https://eu.thingsboard.cloud";
+    private string serverUrl;
     [SerializeField] private float uploadInterval = 0.25f; // ส่งข้อมูลทุก 0.25 วินาที (4 ครั้ง/วิ)
 
     [Header("Live CPR Telemetry")]
@@ -38,8 +41,18 @@ public class ThingsBoardBridge : MonoBehaviour
         }
     }
 
+    private bool hasNewData = false;
+
     private void Start()
     {
+        var file = Resources.Load<TextAsset>("ThingsBoardToken");
+        string token = file != null ? file.text.Trim() : "";
+        if (token.Length == 0 || token.StartsWith("PASTE_"))
+        {
+            Debug.LogWarning("[ThingsBoard] ยังไม่ได้ใส่ token ใน Assets/Resources/ThingsBoardToken.txt จึงไม่ส่งข้อมูลขึ้นเว็บ");
+            return;
+        }
+        serverUrl = token.StartsWith("http") ? token : $"{serverHost}/api/v1/{token}/telemetry";
         StartCoroutine(SendTelemetryRoutine());
     }
 
@@ -50,6 +63,8 @@ public class ThingsBoardBridge : MonoBehaviour
         while (true)
         {
             yield return waitTime;
+            if (!hasNewData) continue; // only send while CPRLogicManager feeds live values (step 4)
+            hasNewData = false;
 
             TelemetryPayload payload = new TelemetryPayload
             {
@@ -62,9 +77,6 @@ public class ThingsBoardBridge : MonoBehaviour
             string jsonString = JsonUtility.ToJson(payload);
             byte[] bodyRaw = Encoding.UTF8.GetBytes(jsonString);
 
-            // 1. แสดง Log ยืนยันว่ากำลังส่งจริง และส่งค่าอะไรออกไป
-            Debug.Log($"[ThingsBoard] กำลังส่ง: {jsonString}");
-
             using (UnityWebRequest request = new UnityWebRequest(serverUrl, "POST"))
             {
                 request.uploadHandler = new UploadHandlerRaw(bodyRaw);
@@ -75,11 +87,12 @@ public class ThingsBoardBridge : MonoBehaviour
                 yield return request.SendWebRequest();
 
                 // 2. ตรวจสอบว่าเว็บรับสำเร็จ (200 OK) หรือปฏิเสธ
-                if (request.result == UnityWebRequest.Result.Success)
+                if (request.responseCode == 401 || request.responseCode == 404)
                 {
-                    Debug.Log($"[ThingsBoard] เว็บรับข้อมูลสำเร็จ! (HTTP {request.responseCode})");
+                    Debug.LogError($"[ThingsBoard] token ใช้ไม่ได้ (HTTP {request.responseCode}) หยุดส่งข้อมูล: เช็ก token ใน ThingsBoardToken.txt และเซิร์ฟเวอร์ {serverHost}");
+                    yield break;
                 }
-                else
+                if (request.result != UnityWebRequest.Result.Success)
                 {
                     Debug.LogError($"[ThingsBoard] ส่งไม่เข้า/เว็บไม่รับ! | ประเภท: {request.result} | HTTP: {request.responseCode} | สาเหตุ: {request.error} | ข้อความจากเว็บ: {request.downloadHandler.text}");
                 }
@@ -93,5 +106,6 @@ public class ThingsBoardBridge : MonoBehaviour
         currentBpm = bpm;
         currentScore = score;
         currentCcf = ccf;
+        hasNewData = true;
     }
 }

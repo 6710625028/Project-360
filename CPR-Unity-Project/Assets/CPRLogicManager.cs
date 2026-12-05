@@ -63,6 +63,11 @@ public class CPRLogicManager : MonoBehaviour
     private float lastCompressionTime = -999f;
     public float CurrentBpm { get; private set; } = 0f;
 
+    // Read-only views for the dashboard UI (normalized 0..1, 1 = 7 cm)
+    public float CurrentDepth => currentSampleDepth;
+    public float LastPeakDepth { get; private set; } = 0f;
+    public float LastCompressionTime => lastCompressionTime;
+
     // ---------------------------------------------------------------
     // SCORING & METRICS (Standard 5.0 - 6.0 cm)
     // ---------------------------------------------------------------
@@ -194,6 +199,7 @@ public class CPRLogicManager : MonoBehaviour
     private void RegisterCompression(float depth, float timestamp)
     {
         totalCompressions++;
+        LastPeakDepth = depth;
         compressionTimestamps.Add(timestamp);
         lastCompressionTime = timestamp;
 
@@ -283,6 +289,7 @@ public class CPRLogicManager : MonoBehaviour
         compressionTimestamps.Clear();
         lastCompressionTime = -999f;
         CurrentBpm = 0f;
+        LastPeakDepth = 0f;
         score = 100f;
         currentPeakDepth = 0f;
         currentSampleDepth = 0f;

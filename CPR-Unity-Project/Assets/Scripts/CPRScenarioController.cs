@@ -176,7 +176,7 @@ public class CPRScenarioController : MonoBehaviour
             $"Depth Accuracy: {summary.depthPercentage:F1}% ({summary.goodDepthCompressions}/{summary.totalCompressions})\n" +
             $"Rate Accuracy: {summary.ratePercentage:F1}% ({summary.goodRateCompressions}/{summary.totalCompressions})\n" +
             $"Full Recoil: {summary.recoilPercentage:F1}%\n" +
-            $"CCF (Fraction): {summary.ccfPercentage:F1}% (Target > 60%)\n" +
+            $"CCF (Fraction): {summary.ccfPercentage:F1}% (Target >= 80%)\n" +
             $"Pauses: {summary.pauseCount}\n\n" +
             $"OVERALL SCORE: {summary.finalScore:F1} / 100";
     }
@@ -202,7 +202,7 @@ public class CPRScenarioController : MonoBehaviour
                 "allowing complete cardiac refilling between pumps.\n\n" +
                 "<b>4. CCF (Chest Compression Fraction):</b>\n" +
                 "Proportion of total session time hands are actively compressing.\n" +
-                "Formula: (Active Compressing Time / Total Time) * 100% (Target > 60%)\n\n" +
+                "Formula: (Active Compressing Time / Total Time) * 100% (Target >= 80%)\n\n" +
                 "<b>5. Pauses & Score:</b>\n" +
                 "Interruptions exceeding 2.0s cause blood pressure collapse.\n" +
                 "Each detected pause deducts 5.0 points from overall score.";

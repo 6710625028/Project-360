@@ -19097,15 +19097,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CPRLogicManager
   currentState: 0
   cprCycleDuration: 120
-  peakThreshold: 0.3
-  recoilThreshold: 0.05
+  peakThreshold: 0.15
+  recoilThreshold: 0.08
   targetBpmMin: 100
   targetBpmMax: 120
   pauseThresholdSeconds: 2
   pausePenalty: 5
-  score: 100
-  goodDepthMin: 0.3
-  goodDepthMax: 0.6
+  score: 0
+  goodDepthMin: 0.71428573
+  goodDepthMax: 0.85714287
   enableThingsBoard: 1
 --- !u!4 &1000533219
 Transform:
@@ -19240,7 +19240,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7bb11ed5c5fe47e48b0de57d5a90c0c0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ThingsBoardBridge
-  serverUrl: https://eu.thingsboard.cloud/api/v1/j9dc08fokbnjanhcuojm/telemetry
+  serverHost: https://eu.thingsboard.cloud
   uploadInterval: 0.25
   currentDepth: 0
   currentBpm: 0

@@ -48,9 +48,6 @@ public class CPRSensorSimulator : MonoBehaviour
             depthSlider.value = 0f;
         }
 
-        // Calibrate CPRLogicManager depth thresholds to match 5.0 - 6.0 cm
-        CalibrateManagerThresholds();
-
         UpdateControlsUI();
     }
 
@@ -67,18 +64,6 @@ public class CPRSensorSimulator : MonoBehaviour
         }
     }
 
-    private void CalibrateManagerThresholds()
-    {
-        if (cprManager == null) return;
-
-        // Standard adult CPR depth: 5.0 to 6.0 cm
-        cprManager.goodDepthMin = 5.0f / maxDepthCm; // ~0.714
-        cprManager.goodDepthMax = 6.0f / maxDepthCm; // ~0.857
-        cprManager.peakThreshold = 0.35f;
-        cprManager.recoilThreshold = 0.08f;
-        //cprManager.useMockData = false;
-    }
-
     // ==========================================
     // Mode 1: Auto Simulation (Gold Standard Demo)
     // ==========================================
@@ -92,12 +77,6 @@ public class CPRSensorSimulator : MonoBehaviour
         {
             StopAllSimulations();
             currentMode = SimMode.Auto;
-
-            if (cprManager != null)
-            {
-                CalibrateManagerThresholds();
-                //cprManager.ResetCompressionStats(); // Reset pause penalties and score to 100
-            }
 
             if (depthSlider != null)
                 depthSlider.interactable = false;
@@ -164,10 +143,7 @@ public class CPRSensorSimulator : MonoBehaviour
             currentMode = SimMode.Manual;
 
             if (cprManager != null)
-            {
-                CalibrateManagerThresholds();
                 cprManager.ResetCompressionStats();
-            }
 
             if (depthSlider != null)
             {
@@ -217,9 +193,6 @@ public class CPRSensorSimulator : MonoBehaviour
 
         if (samplingCoroutine != null)
             StopCoroutine(samplingCoroutine);
-
-        if (cprManager != null)
-            //cprManager.useMockData = false;
 
         if (depthSlider != null)
         {

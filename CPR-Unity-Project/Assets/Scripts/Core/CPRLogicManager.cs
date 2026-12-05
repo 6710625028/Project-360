@@ -106,9 +106,8 @@ public class CPRLogicManager : MonoBehaviour
         TotalSessionTime += deltaTime;
         TimeRemaining = Mathf.Max(0f, cprCycleDuration - TotalSessionTime);
 
-        // CCF: time spent in a press, or between presses with no pause yet
-        bool compressing = cyclePhase != CompressionCyclePhase.Idle
-            || (lastCompressionTime > 0f && now - lastCompressionTime < pauseThresholdSeconds);
+        // CCF: every moment that is not a pause (same rule as CheckForPause), so a sensor that goes silent mid-press stops counting
+        bool compressing = lastCompressionTime > 0f && now - lastCompressionTime < pauseThresholdSeconds;
         if (compressing) ActiveCompressionTime += deltaTime;
 
         CheckForPause(now);

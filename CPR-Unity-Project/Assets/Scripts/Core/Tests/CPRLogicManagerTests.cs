@@ -235,6 +235,15 @@ public class CPRLogicManagerTests
     }
 
     [Test]
+    public void Ccf_StopsCountingWhenSamplesStopMidPress()
+    {
+        SimulateCompression(manager, GoodDepth, 0f);
+        manager.ProcessSensorSample(GoodDepth, 0.5f);   // pressed, then the sensor goes silent
+        for (float t = 0f; t < 10f; t += 0.1f) manager.Tick(t, 0.1f);
+        Assert.Less(manager.CurrentCCF, 50f, "10 s with no new press is mostly pause, not compression time.");
+    }
+
+    [Test]
     public void CycleEnds_AfterDuration()
     {
         manager.Tick(1f, manager.cprCycleDuration + 0.1f);

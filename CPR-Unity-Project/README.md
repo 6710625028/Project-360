@@ -346,13 +346,15 @@ ThingsBoard เป็นเว็บ IoT ที่แอปส่งความ
 | ไฟล์ | หน้าที่ |
 |---|---|
 | `Assets/Scenes/CPR_Office.unity` | scene หลัก |
-| `Assets/CPRLogicManager.cs` | ตรวจจับการกด คิดคะแนน CCF จังหวะ (หัวใจของระบบ) |
-| `Assets/CPRScenarioController.cs` | ลำดับ 5 ขั้น ปุ่มถัดไป หน้าคำอธิบายเกณฑ์ |
-| `Assets/ESP32Receiver.cs` | รับ UDP จาก ESP32 |
-| `Assets/CPRDashboardView.cs` | อัปเดตจอใหญ่และจอเล็ก (ภาษาไทย) |
-| `Assets/GrabbableWindow.cs` | ทำให้จอจับย้ายด้วยการจีบนิ้วได้ |
-| `Assets/ThingsBoardBridge.cs` | ส่งข้อมูลขึ้น ThingsBoard |
-| `Assets/Editor/CPROfficeBuilder.cs` | สร้างห้องออฟฟิศและ UI ใหม่ทั้งหมด |
+| `Assets/Scripts/Core/CPRLogicManager.cs` | ตรวจจับการกด คิดคะแนน CCF จังหวะ (หัวใจของระบบ) |
+| `Assets/Scripts/Core/ThingsBoardBridge.cs` | ส่งข้อมูลขึ้น ThingsBoard |
+| `Assets/Scripts/Core/Tests/` | เทสต์ของการคิดคะแนน (Window → General → Test Runner → EditMode → Run All) |
+| `Assets/Scripts/CPRScenarioController.cs` | ลำดับ 5 ขั้น ปุ่มถัดไป หน้าคำอธิบายเกณฑ์ |
+| `Assets/Scripts/ESP32Receiver.cs` | รับ UDP จาก ESP32 |
+| `Assets/Scripts/CPRSensorSimulator.cs` / `ESP32MockSender.cs` | ปุ่ม Auto / Manual / Mock ESP32 สำหรับทดสอบไม่ใช้หุ่น |
+| `Assets/Scripts/CPRDashboardView.cs` | อัปเดตจอใหญ่และจอเล็ก (ภาษาไทย) |
+| `Assets/Scripts/GrabbableWindow.cs` | ทำให้จอจับย้ายด้วยการจีบนิ้วได้ |
+| `Assets/Scripts/Editor/CPROfficeBuilder.cs` | สร้างห้องออฟฟิศและ UI ใหม่ทั้งหมด |
 | `Assets/nappin/` | โมเดลเฟอร์นิเจอร์ (Office Essentials Pack, ฟรีจาก Asset Store) |
 | `Assets/Fonts/` | ฟอนต์ IBM Plex Sans Thai (OFL) |
 
@@ -364,8 +366,6 @@ ThingsBoard เป็นเว็บ IoT ที่แอปส่งความ
 **ข้อควรระวัง**
 - อย่า commit `Packages/manifest.json` และ `packages-lock.json` ที่แก้ในเครื่องตัวเอง ถ้ายังไม่ได้ตกลงกับทีม
 - อย่า commit `secrets.h` (ESP32) และ `ThingsBoardToken.txt`
-- `Assets/Scenes/Scripts/` มี `CPRLogicManager`, `CPRScenarioController`, `CPRUIDisplay` ชุดซ้ำที่เทสต์ใช้ ตัวที่แอปใช้จริงคือชุดใน `Assets/` (ราก) แก้ผิดชุดจะไม่มีผลกับแอป
-- เรื่องคะแนนที่ยังไม่ได้แก้ (จะเห็นตอนทดสอบ):
-  - ไม่กดเลยก็ได้ 100 คะแนน
-  - CCF ต่ำกว่าจริง ถึงกดถูกก็ไม่ถึง 80%
-  - หมดเวลาแล้วยังนับการกดต่อ
+- ย้ายหรือเปลี่ยนชื่อ script ให้ทำใน Unity (Project window) เท่านั้น ถ้าย้ายด้วย Finder ไฟล์ `.meta` อาจหลุด แล้ว scene จะขึ้น Missing Script
+- เกณฑ์คะแนนอยู่ที่ component `CPRLogicManager` บน `CPRManager` ใน scene: ลึก 5–6 ซม., 100–120 ครั้ง/นาที, หยุดเกิน 2 วินาทีหัก 5 คะแนน, CCF เป้า 80%
+- ปุ่ม Auto / Manual / Mock ESP32 ยังอยู่ในแอปที่ build ขึ้นแว่นด้วย ใช้เป็นแผนสำรองตอนหุ่นมีปัญหาได้ แต่คะแนนจากปุ่มพวกนี้ไม่ใช่ของคนกดจริง

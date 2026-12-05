@@ -6,22 +6,21 @@
 #include <VL53L1X.h>
 #include "secrets.h"  // copy secrets.example.h to secrets.h and fill it in
 #include "cpr_packet.h"
+#include "baseline.h"
 
 const uint16_t UDP_PORT = 8055;
-const int BASELINE_SAMPLES = 20;
 
 VL53L1X sensor;
 WiFiUDP udp;
 IPAddress target;
 
-float baselineMM = 0;
-float baselineSum = 0;
-int baselineCount = 0;  // below BASELINE_SAMPLES = still calibrating
+BaselineTracker baseline;  // sets the zero at power-on and fixes it by itself afterwards
+int lastRezeroCount = 0;
 unsigned long packetId = 0;
 
 void startBaseline() {
-  baselineSum = 0;
-  baselineCount = 0;
+  baseline.reset();
+  lastRezeroCount = 0;
   Serial.println("Calibrating baseline: keep hands off the chest...");
 }
 
@@ -76,26 +75,30 @@ void setup() {
 }
 
 void loop() {
-  if (Serial.available() && Serial.read() == 'b') startBaseline();
+  if (Serial.available() && Serial.read() == 'b') startBaseline();  // optional: the zero also fixes itself
 
   if (!sensor.dataReady()) return;
   uint16_t distanceMM = sensor.read(false);
   // Skip bad readings: sending 0 would look like a full release to the CPR logic.
   if (sensor.ranging_data.range_status != VL53L1X::RangeValid) return;
 
-  if (baselineCount < BASELINE_SAMPLES) {
-    baselineSum += distanceMM;
-    if (++baselineCount == BASELINE_SAMPLES) {
-      baselineMM = baselineSum / BASELINE_SAMPLES;
+  if (baseline.add(distanceMM, millis())) {
+    if (baseline.ready) {
       Serial.print("Baseline set: ");
-      Serial.print(baselineMM, 1);
+      Serial.print(baseline.baselineMm, 1);
       Serial.println(" mm. Streaming.");
     }
     return;
   }
+  if (baseline.rezeroCount != lastRezeroCount) {
+    lastRezeroCount = baseline.rezeroCount;
+    Serial.print("Baseline re-zeroed automatically: ");
+    Serial.print(baseline.baselineMm, 1);
+    Serial.println(" mm");
+  }
 
   char packet[32];
-  formatPacket(packet, sizeof packet, packetId++, depthToRaw(baselineMM - distanceMM), millis());
+  formatPacket(packet, sizeof packet, packetId++, depthToRaw(baseline.depthMm(distanceMM)), millis());
   udp.beginPacket(target, UDP_PORT);
   udp.print(packet);
   udp.endPacket();

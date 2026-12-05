@@ -91,13 +91,16 @@ public class CPRSensorSimulator : MonoBehaviour
         var wait = new WaitForSeconds(sampleInterval);
         float duration = 60f / 110f; // Target: 110 BPM (~0.545s per cycle)
         float simTimer = 0f;
+        float lastTime = Time.time;
 
         // Target depth: 5.5 cm (Ideal middle of 5.0 - 6.0 cm)
         float targetDepthNormalized = 5.5f / maxDepthCm;
 
         while (currentMode == SimMode.Auto)
         {
-            simTimer += sampleInterval;
+            // Real elapsed time: each wait lasts whole frames, so adding sampleInterval ran slow (110 -> ~80-99 BPM)
+            simTimer += Time.time - lastTime;
+            lastTime = Time.time;
             float phase = (simTimer % duration) / duration; // 0.0 to 1.0 within cycle
 
             // --- โค้ดเดิม (ทำให้เกิดมุมหัก V) ---

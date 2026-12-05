@@ -78,10 +78,14 @@ public class ESP32MockSender : MonoBehaviour
     {
         var wait = new WaitForSeconds(0.03f); // ความถี่ส่ง 30 ms (~33 Hz)
         float cycleTimer = 0f;
+        float lastTime = Time.time;
 
         while (isSending)
         {
-            humanTimer += 0.03f;
+            // Real time since the last packet: a 0.03 s wait lasts whole frames (~0.033-0.042 s), so a fixed step ran slow (110 -> ~80-99 BPM)
+            float dt = Time.time - lastTime;
+            lastTime = Time.time;
+            humanTimer += dt;
 
             // ==============================================================
             // โหมดที่ 1: PERFECT CPR (จังหวะและระยะเป๊ะ 100%)
@@ -107,7 +111,7 @@ public class ESP32MockSender : MonoBehaviour
 
                 if (isPausing)
                 {
-                    pauseTimer -= 0.03f;
+                    pauseTimer -= dt;
                     if (pauseTimer <= 0f) isPausing = false;
 
                     // ขณะหยุดชะงัก ค่าแรงกดจะค้างนิ่งที่ระดับพื้น
@@ -138,7 +142,7 @@ public class ESP32MockSender : MonoBehaviour
 
             // คำนวณคลื่นความลึกตามวงรอบ
             float cycleDuration = 60f / Mathf.Max(30f, currentPaceBpm);
-            cycleTimer += 0.03f;
+            cycleTimer += dt;
             float phase = (cycleTimer % cycleDuration) / cycleDuration;
 
             // สูตรคลื่น Raised Cosine

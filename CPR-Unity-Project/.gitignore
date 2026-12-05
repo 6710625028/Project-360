@@ -6,9 +6,13 @@
 [Ll]ogs/
 [Uu]serSettings/
 .vs/
+.vscode/
 .DS_Store
 .utmp/
-*.apk
+/*.apk
+/*.aab
+*.keystore
+*.jks
 *.csproj
 *.sln
 *.slnx

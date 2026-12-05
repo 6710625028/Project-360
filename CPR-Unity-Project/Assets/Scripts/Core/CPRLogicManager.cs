@@ -42,11 +42,10 @@ public class CPRLogicManager : MonoBehaviour
     // COMPRESSION DETECTION (Peak & Recoil)
     // ---------------------------------------------------------------
     [Header("Compression Detection")]
-    public float peakThreshold = 0.35f;
+    public float peakThreshold = 0.15f;   // ~1 cm: anything deeper is a press (a shallow one scores as bad depth)
     public float recoilThreshold = 0.08f;
 
     private float baseline = 0f;
-    private bool waitingForRecoil = false;
     private float currentPeakDepth = 0f;
     private float currentSampleDepth = 0f;
 
@@ -72,21 +71,19 @@ public class CPRLogicManager : MonoBehaviour
     // SCORING & METRICS (Standard 5.0 - 6.0 cm)
     // ---------------------------------------------------------------
     [Header("Scoring")]
-    public float score = 100f;
+    public float score = 0f;
     private int totalCompressions = 0;
     private int goodDepthCompressions = 0;
     private int goodRateCompressions = 0;
     private int fullRecoilCount = 0;
     private int pauseCount = 0;
 
-    public float goodDepthMin = 0.71f; // 5.0 cm / 7.0 cm
-    public float goodDepthMax = 0.86f; // 6.0 cm / 7.0 cm
+    public float goodDepthMin = 5f / 7f; // 5.0 cm / 7.0 cm
+    public float goodDepthMax = 6f / 7f; // 6.0 cm / 7.0 cm
 
 
     [Header("ThingsBoard IoT Sync")]
     public bool enableThingsBoard = true;
-    private float tbTimer = 0f;
-    private const float TB_SEND_RATE = 0.25f; // ส่งทุก 0.25 วินาที (4 ครั้ง/วินาที)    
 
 
     // ---------------------------------------------------------------
@@ -100,35 +97,28 @@ public class CPRLogicManager : MonoBehaviour
     void Update()
     {
         if (currentState != ScenarioState.Compressions) return;
-
-        UpdateCycleTimers();
-        CheckForPause();
-
-        SyncToThingsBoard(); // <--- เพิ่มบรรทัดนี้
-      
+        Tick(Time.time, Time.deltaTime);
     }
 
-    private void UpdateCycleTimers()
+    /// <summary>One frame of step 4: timers, CCF, pause check, ThingsBoard. Separate from Update so tests can drive time.</summary>
+    public void Tick(float now, float deltaTime)
     {
-        TotalSessionTime += Time.deltaTime;
+        TotalSessionTime += deltaTime;
         TimeRemaining = Mathf.Max(0f, cprCycleDuration - TotalSessionTime);
 
-        // If sensor is depressed beyond recoil threshold, count as active compression time
-        if (currentSampleDepth > recoilThreshold || waitingForRecoil)
-        {
-            ActiveCompressionTime += Time.deltaTime;
-        }
+        // CCF: time spent in a press, or between presses with no pause yet
+        bool compressing = cyclePhase != CompressionCyclePhase.Idle
+            || (lastCompressionTime > 0f && now - lastCompressionTime < pauseThresholdSeconds);
+        if (compressing) ActiveCompressionTime += deltaTime;
+
+        CheckForPause(now);
+        SyncToThingsBoard();
 
         // Auto-advance to Summary when the 2-minute cycle completes
-        if (TimeRemaining <= 0f)
-        {
-            AdvanceState();
-        }
+        if (TimeRemaining <= 0f) AdvanceState();
     }
 
     // ตัวแปรจำค่าต่ำสุดที่ผ่อนมือขึ้นมาระหว่างรอบ
-    private float minDepthDuringRecoil = 999f;
-
     // สถานะย่อยของวงรอบการกด: พัก (Idle) -> กำลังกดลง (Pressing) -> กำลังผ่อนมือขึ้น (Releasing)
     private enum CompressionCyclePhase { Idle, Pressing, Releasing }
     private CompressionCyclePhase cyclePhase = CompressionCyclePhase.Idle;
@@ -136,9 +126,9 @@ public class CPRLogicManager : MonoBehaviour
 
     public void ProcessSensorSample(float normalizedPressure, float timestamp)
     {
-        //if (currentState != ScenarioState.Compressions) return;
+        currentSampleDepth = normalizedPressure;   // the chest still moves on every step
+        if (currentState != ScenarioState.Compressions) return;
 
-        currentSampleDepth = normalizedPressure;
         float delta = normalizedPressure - baseline;
 
         switch (cyclePhase)
@@ -202,6 +192,7 @@ public class CPRLogicManager : MonoBehaviour
         LastPeakDepth = depth;
         compressionTimestamps.Add(timestamp);
         lastCompressionTime = timestamp;
+        pauseOpen = false;
 
         if (compressionTimestamps.Count > 6)
             compressionTimestamps.RemoveAt(0);
@@ -236,18 +227,18 @@ public class CPRLogicManager : MonoBehaviour
        
     }
 
-    private void CheckForPause()
-    {
-        float sinceLast = Time.time - lastCompressionTime;
-        if (lastCompressionTime > 0 && sinceLast >= pauseThresholdSeconds)
-        {
-            pauseCount++;
-            score = Mathf.Max(0f, score - pausePenalty);
-            OnPauseDetected?.Invoke(sinceLast);
-            OnScoreUpdated?.Invoke(score);
+    private bool pauseOpen = false;   // the current stop was already penalised
 
-            lastCompressionTime = Time.time;
-        }
+    private void CheckForPause(float now)
+    {
+        float sinceLast = now - lastCompressionTime;
+        if (pauseOpen || lastCompressionTime <= 0f || sinceLast < pauseThresholdSeconds) return;
+
+        pauseOpen = true;
+        pauseCount++;
+        score = Mathf.Max(0f, score - pausePenalty);
+        OnPauseDetected?.Invoke(sinceLast);
+        OnScoreUpdated?.Invoke(score);
     }
 
     private void RecalculateScore()
@@ -290,7 +281,8 @@ public class CPRLogicManager : MonoBehaviour
         lastCompressionTime = -999f;
         CurrentBpm = 0f;
         LastPeakDepth = 0f;
-        score = 100f;
+        score = 0f;
+        pauseOpen = false;
         currentPeakDepth = 0f;
         currentSampleDepth = 0f;
 
@@ -344,43 +336,14 @@ public class CPRLogicManager : MonoBehaviour
     {
         if (!enableThingsBoard || ThingsBoardBridge.Instance == null) return;
 
-        tbTimer += Time.deltaTime;
-        if (tbTimer >= TB_SEND_RATE)
-        {
-            tbTimer = 0f;
-
-            // แปลง normalized (0-1) เป็นความลึกจริง (0-7 cm) ตามสเกลหน้าจอ
-            float depthCm = currentSampleDepth * 7.0f;
-
-            ThingsBoardBridge.Instance.UpdateCPRMetrics(
-                depthCm,
-                Mathf.RoundToInt(CurrentBpm),
-                Mathf.RoundToInt(score),
-                Mathf.Round(CurrentCCF * 10f) / 10f
-            );
-        }
-    } 
-/*
-    // ---------------------------------------------------------------
-    // MOCK DATA TESTING
-    // ---------------------------------------------------------------
-    [Header("Mock Data Testing")]
-    public bool useMockData = false;
-    public float mockTargetBpm = 110f;
-    [Range(0f, 1f)] public float mockPeakDepth = 0.785f; // 5.5 cm / 7.0 cm
-
-    private float mockCycleTimer = 0f;
-    private float mockCycleDuration => 60f / Mathf.Max(1f, mockTargetBpm);
-
-    void LateUpdate()
-    {
-        if (!useMockData || currentState != ScenarioState.Compressions) return;
-
-        mockCycleTimer += Time.deltaTime;
-        float phase = (mockCycleTimer % mockCycleDuration) / mockCycleDuration;
-        float simulatedValue = Mathf.Sin(phase * Mathf.PI) * mockPeakDepth;
-        ProcessSensorSample(simulatedValue, Time.time);
+        // The bridge keeps only the newest values and posts on its own timer.
+        ThingsBoardBridge.Instance.UpdateCPRMetrics(
+            currentSampleDepth * 7.0f,   // normalized 0..1 -> 0..7 cm
+            Mathf.RoundToInt(CurrentBpm),
+            Mathf.RoundToInt(score),
+            Mathf.Round(CurrentCCF * 10f) / 10f
+        );
     }
-    */
+
 
 } 

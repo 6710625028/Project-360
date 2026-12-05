@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using UnityEngine;
-using System.Reflection;
 
 /// <summary>
 /// Unit tests for CPRLogicManager.
@@ -12,6 +11,8 @@ public class CPRLogicManagerTests
 {
     private GameObject testObject;
     private CPRLogicManager manager;
+    private const float GoodDepth = 5.5f / 7f;   // 5.5 cm on the 0..1 (= 0..7 cm) scale
+    private const float ShallowDepth = 2f / 7f;  // 2 cm
 
     [SetUp]
     public void SetUp()
@@ -35,7 +36,8 @@ public class CPRLogicManagerTests
     private void SimulateCompression(CPRLogicManager mgr, float peakDepth, float timestamp)
     {
         mgr.ProcessSensorSample(peakDepth, timestamp);
-        mgr.ProcessSensorSample(0f, timestamp + 0.01f);
+        mgr.ProcessSensorSample(0f, timestamp + 0.01f);   // starts the release
+        mgr.ProcessSensorSample(0f, timestamp + 0.02f);   // full recoil -> counted
     }
 
     // -----------------------------------------------------------
@@ -44,7 +46,7 @@ public class CPRLogicManagerTests
     [Test]
     public void Compression_WithFullRecoil_IsCounted()
     {
-        SimulateCompression(manager, 0.45f, 1.0f);
+        SimulateCompression(manager, GoodDepth, 1.0f);
 
         var summary = manager.GetSummary();
         Assert.AreEqual(1, summary.totalCompressions,
@@ -65,14 +67,15 @@ public class CPRLogicManagerTests
     [Test]
     public void Compression_WithoutFullRecoil_IsNotCountedUntilRecoil()
     {
-        manager.ProcessSensorSample(0.45f, 1.0f);
-        manager.ProcessSensorSample(0.2f, 1.1f);
+        manager.ProcessSensorSample(GoodDepth, 1.0f);
+        manager.ProcessSensorSample(0.5f, 1.1f);
 
         var summary = manager.GetSummary();
         Assert.AreEqual(0, summary.totalCompressions,
             "Compression should not be counted until it fully recoils to baseline.");
 
         manager.ProcessSensorSample(0f, 1.2f);
+        manager.ProcessSensorSample(0f, 1.3f);
         summary = manager.GetSummary();
         Assert.AreEqual(1, summary.totalCompressions,
             "Compression should be counted once it recoils past the threshold.");
@@ -89,7 +92,7 @@ public class CPRLogicManagerTests
 
         for (int i = 0; i < 5; i++)
         {
-            SimulateCompression(manager, 0.45f, t);
+            SimulateCompression(manager, GoodDepth, t);
             t += interval;
         }
 
@@ -103,7 +106,7 @@ public class CPRLogicManagerTests
         float t = 0f;
         for (int i = 0; i < 4; i++)
         {
-            SimulateCompression(manager, 0.45f, t);
+            SimulateCompression(manager, GoodDepth, t);
             t += 1.0f;
         }
 
@@ -114,33 +117,17 @@ public class CPRLogicManagerTests
     // -----------------------------------------------------------
     // PAUSE DETECTION
     // -----------------------------------------------------------
-    // NOTE: This test is skipped in EditMode. CPRLogicManager's pause
-    // check compares against Unity's Time.time, which does not advance
-    // while the Editor is not in Play Mode - so no EditMode test can
-    // genuinely simulate "time passing" for this check. The pause
-    // penalty logic itself is verified correct manually in Play Mode
-    // (see: Score visibly drops in the Inspector/UI when compressions
-    // stop for longer than pauseThresholdSeconds while Use Mock Data
-    // is running). A true test of this behavior would need a PlayMode
-    // test using [UnityTest] + WaitForSeconds, which requires the
-    // Editor to be in Play Mode to run.
     [Test]
-    [Ignore("Requires Play Mode - Time.time does not advance in EditMode tests. Verified manually in Play Mode instead.")]
-    public void Pause_LongerThanThreshold_ReducesScore()
+    public void Pause_IsCountedOncePerStop()
     {
-        SimulateCompression(manager, 0.45f, 0f);
-        float scoreBeforePause = manager.score;
+        SimulateCompression(manager, GoodDepth, 0f);
+        manager.Tick(5f, 0.1f);
+        manager.Tick(10f, 0.1f);
+        Assert.AreEqual(1, manager.GetSummary().pauseCount, "One long stop is one pause.");
 
-        var lastCompressionField = typeof(CPRLogicManager).GetField(
-            "lastCompressionTime", BindingFlags.NonPublic | BindingFlags.Instance);
-        lastCompressionField.SetValue(manager, Time.time - (manager.pauseThresholdSeconds + 1f));
-
-        var checkForPauseMethod = typeof(CPRLogicManager).GetMethod(
-            "CheckForPause", BindingFlags.NonPublic | BindingFlags.Instance);
-        checkForPauseMethod.Invoke(manager, null);
-
-        Assert.Less(manager.score, scoreBeforePause,
-            "Score should decrease after a pause longer than the pause threshold.");
+        SimulateCompression(manager, GoodDepth, 11f);
+        manager.Tick(20f, 0.1f);
+        Assert.AreEqual(2, manager.GetSummary().pauseCount, "Pressing again then stopping is a second pause.");
     }
 
     // -----------------------------------------------------------
@@ -154,7 +141,7 @@ public class CPRLogicManagerTests
 
         for (int i = 0; i < 6; i++)
         {
-            SimulateCompression(manager, 0.45f, t);
+            SimulateCompression(manager, GoodDepth, t);
             t += interval;
         }
 
@@ -170,7 +157,7 @@ public class CPRLogicManagerTests
         float t = 0f;
         for (int i = 0; i < 6; i++)
         {
-            SimulateCompression(manager, 0.45f, t);
+            SimulateCompression(manager, GoodDepth, t);
             t += interval;
         }
         float goodDepthScore = manager.score;
@@ -179,8 +166,7 @@ public class CPRLogicManagerTests
         t = 0f;
         for (int i = 0; i < 6; i++)
         {
-            manager.ProcessSensorSample(0.31f, t);
-            manager.ProcessSensorSample(0f, t + 0.01f);
+            SimulateCompression(manager, ShallowDepth, t);
             t += interval;
         }
 
@@ -191,13 +177,79 @@ public class CPRLogicManagerTests
     [Test]
     public void Score_NeverGoesBelowZero()
     {
-        manager.score = 2f;
-        for (int i = 0; i < 10; i++)
+        float t = 0f;
+        for (int i = 0; i < 30; i++)   // 30 stops x 5 points would be -150
         {
-            manager.score = Mathf.Max(0f, manager.score - manager.pausePenalty);
+            SimulateCompression(manager, GoodDepth, t);
+            t += 3f;
+            manager.Tick(t, 0.1f);
         }
+        Assert.GreaterOrEqual(manager.GetSummary().finalScore, 0f);
+    }
 
-        Assert.GreaterOrEqual(manager.score, 0f,
-            "Score should never drop below zero regardless of how many penalties are applied.");
+    // -----------------------------------------------------------
+    // AUDIT FIXES
+    // -----------------------------------------------------------
+    [Test]
+    public void NoCompressions_ScoreIsZero()
+    {
+        manager.Tick(1f, 1f);
+        Assert.AreEqual(0f, manager.GetSummary().finalScore);
+    }
+
+    [Test]
+    public void ShallowPress_IsCountedAsBadDepth()
+    {
+        SimulateCompression(manager, ShallowDepth, 0f);
+        var s = manager.GetSummary();
+        Assert.AreEqual(1, s.totalCompressions, "A 2 cm press is a compression, just too shallow.");
+        Assert.AreEqual(0f, s.depthPercentage);
+    }
+
+    [Test]
+    public void HoldingBelowThreshold_IsNotACompression()
+    {
+        for (int i = 0; i < 50; i++) manager.ProcessSensorSample(0.1f, i * 0.02f);
+        Assert.AreEqual(0, manager.GetSummary().totalCompressions);
+    }
+
+    [Test]
+    public void SamplesOutsideCompressions_AreIgnored()
+    {
+        manager.AdvanceState(); // Compressions -> Summary
+        SimulateCompression(manager, GoodDepth, 5f);
+        Assert.AreEqual(0, manager.GetSummary().totalCompressions);
+    }
+
+    [Test]
+    public void Ccf_IsFullDuringSteadyCompressions()
+    {
+        float t = 0f, step = 0.02f, interval = 60f / 110f;
+        for (int i = 0; i < 20; i++)
+        {
+            SimulateCompression(manager, GoodDepth, t);
+            for (float k = 0f; k < interval; k += step) manager.Tick(t + k, step);
+            t += interval;
+        }
+        Assert.GreaterOrEqual(manager.CurrentCCF, 95f);
+    }
+
+    [Test]
+    public void CycleEnds_AfterDuration()
+    {
+        manager.Tick(1f, manager.cprCycleDuration + 0.1f);
+        Assert.AreEqual(CPRLogicManager.ScenarioState.Summary, manager.currentState);
+    }
+
+    [Test]
+    public void Restart_ResetsEverything()
+    {
+        SimulateCompression(manager, GoodDepth, 0f);
+        manager.Tick(5f, 0.1f);
+        manager.ResetCompressionStats();
+        var s = manager.GetSummary();
+        Assert.AreEqual(0, s.totalCompressions);
+        Assert.AreEqual(0f, s.finalScore);
+        Assert.AreEqual(0, s.pauseCount);
     }
 }

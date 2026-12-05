@@ -7,3 +7,13 @@
 [Uu]serSettings/
 .vs/
 .DS_Store
+.utmp/
+*.apk
+*.csproj
+*.sln
+*.slnx
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+*_BurstDebugInformation_DoNotShip/
+Assets/Resources/thingsboard_config.json
+Assets/Resources/thingsboard_config.json.meta
+.env

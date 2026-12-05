@@ -1,0 +1,3 @@
+{
+  "serverUrl": "https://eu.thingsboard.cloud/api/v1/YOUR_THINGSBOARD_DEVICE_TOKEN/telemetry"
+}

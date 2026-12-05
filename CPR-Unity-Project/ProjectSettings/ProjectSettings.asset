@@ -278,7 +278,7 @@ PlayerSettings:
   AndroidAllowedArchitectures: -13
   AndroidSplashScreenScale: 0
   androidSplashScreen: {fileID: 0}
-  AndroidKeystoreName: C:/Users/BOSS/CN360_PICO4_360/user12.keystore
+  AndroidKeystoreName: user12.keystore
   AndroidKeyaliasName: user12
   AndroidEnableArmv9SecurityFeatures: 0
   AndroidEnableArm64MTE: 0

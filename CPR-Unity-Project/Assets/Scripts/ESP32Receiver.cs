@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -40,10 +41,10 @@ public class ESP32Receiver : MonoBehaviour
     private Thread receiveThread;
     private bool isRunning = false;
 
-    private float latestNormalizedDepth = 0f;
+    // Every sample from the network thread; Update drains it so no press is lost when a frame is slow.
+    private readonly ConcurrentQueue<float> samples = new ConcurrentQueue<float>();
     private int lastExpectedPacketId = -1;
     private string rawPayloadString = "";
-    private bool hasNewPacket = false;
     private readonly object lockObject = new object();
 
     private float consoleLogTimer = 0f;
@@ -113,8 +114,7 @@ public class ESP32Receiver : MonoBehaviour
                             boardTimestampMs = tMs;
                             rawPayloadString = text;
 
-                            latestNormalizedDepth = Mathf.Clamp01(pressVal / 4095f);
-                            hasNewPacket = true;
+                            samples.Enqueue(Mathf.Clamp01(pressVal / 4095f));
                         }
                     }
                 }
@@ -144,36 +144,31 @@ public class ESP32Receiver : MonoBehaviour
         string rawText = "";
         bool newPacketThisFrame = false;
 
-        lock (lockObject)
+        // 1-3. ทุกค่าที่มาถึงเข้า Logic และกราฟ (ไม่ทิ้งค่าระหว่างเฟรม)
+        while (samples.TryDequeue(out float sample))
         {
-            if (hasNewPacket)
-            {
-                hasNewPacket = false;
-                newPacketThisFrame = true;
+            newPacketThisFrame = true;
+            depth = sample;
 
-                depth = latestNormalizedDepth;
-                pId = latestPacketId;
-                rawText = rawPayloadString;
-            }
+            if (cprManager != null)
+                cprManager.ProcessSensorSample(sample, Time.time);
+            if (mainGraphRenderer != null)
+                mainGraphRenderer.AddPoint(sample);
+            if (hudGraphRenderer != null)
+                hudGraphRenderer.AddPoint(sample);
         }
 
         if (newPacketThisFrame)
         {
-            // 1. สั่งโมเดล 3D ยุบหน้าอก
+            lock (lockObject)
+            {
+                pId = latestPacketId;
+                rawText = rawPayloadString;
+            }
+
+            // 4. สั่งโมเดล 3D ยุบหน้าอก (ค่าล่าสุด)
             if (chestCompressor != null)
                 chestCompressor.SetDepth(depth);
-
-            // 2. ส่งข้อมูลเข้า Logic คำนวณ
-            if (cprManager != null)
-                cprManager.ProcessSensorSample(depth, Time.time);
-
-            // 3. วาดกราฟลงบอร์ดเดิมในฉาก
-            if (mainGraphRenderer != null)
-                mainGraphRenderer.AddPoint(depth);
-
-            // 4. วาดกราฟลง Mini-HUD ติดกล้อง
-            if (hudGraphRenderer != null)
-                hudGraphRenderer.AddPoint(depth);
 
             // 5. อัปเดตข้อมูลบนบอร์ดจำลองเดิม
             float depthCm = depth * 7.0f;

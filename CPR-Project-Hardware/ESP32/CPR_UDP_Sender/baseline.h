@@ -2,7 +2,7 @@
 // Keeps the "chest at rest" distance (the zero) correct without anyone pressing 'b':
 //  1. power-on: average of the first 20 readings
 //  2. reading > 3 mm FARTHER than the zero for 1 s: someone was pressing at power-on -> re-zero there
-//  3. reading within 3 mm of the zero and steady (2 mm swing) for 3 s: slow drift -> re-zero there
+//  3. reading up to 3 mm FARTHER than the zero and steady (2 mm swing) for 3 s: slow drift -> re-zero there
 //  A press (closer than the zero) never moves it, so leaning on the chest still shows as depth.
 
 const int BASELINE_CAL_SAMPLES = 20;
@@ -49,7 +49,9 @@ struct BaselineTracker {
     if (mm < winMin) winMin = mm;
     if (mm > winMax) winMax = mm;
 
-    if (ms - winStart >= (kind == FAR ? BASELINE_FAR_MS : BASELINE_DRIFT_MS)) {
+    // Drift may only move the zero farther: a rest reading closer than the zero is hands resting on the chest.
+    bool restingHands = kind == REST && winSum / winN < baselineMm;
+    if (!restingHands && ms - winStart >= (kind == FAR ? BASELINE_FAR_MS : BASELINE_DRIFT_MS)) {
       baselineMm = winSum / winN;
       rezeroCount++;
       clearWindow();

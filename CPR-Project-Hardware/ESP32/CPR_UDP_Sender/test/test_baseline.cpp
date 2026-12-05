@@ -45,6 +45,11 @@ int main() {
   feed(d, 85.5f, 200);
   assert(near(d.baselineMm, 85.5f));
 
+  // Hands resting on the chest (2 mm in) for 3 s before starting must not become the zero.
+  BaselineTracker r = calibrated(84);
+  feed(r, 82, 3200);
+  assert(near(r.baselineMm, 84));
+
   // A shaky signal (+/-4 mm) is never mistaken for a new rest position.
   BaselineTracker e = calibrated(84);
   for (int i = 0; i < 250; i++, now += 20) e.add(i % 2 ? 80 : 88, now);

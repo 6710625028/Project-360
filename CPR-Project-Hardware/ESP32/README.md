@@ -104,7 +104,7 @@ python3 serve.py "หมายเหตุว่าทดสอบอะไร"
 | `Connecting to Wi-Fi....` ไม่จบ | รอ 10 วินาที บอร์ดจะพิมพ์สาเหตุและรายชื่อ Wi-Fi ที่เห็น ถ้าไม่มีชื่อ hotspot ในรายชื่อ = ยังเป็น 5 GHz หรือถูกซ่อน |
 | หน้าเว็บค้างที่ "รอข้อมูลจาก ESP32" | คอมไม่ได้ต่อ hotspot เดียวกัน, เปิด Unity Play mode ค้าง, หรือกด Deny ที่ firewall |
 | ยังไม่ได้รับข้อมูลอีก | hotspot บางตัวบล็อก broadcast: ใส่ IP คอม (Mac: `ipconfig getifaddr en0`) ใน `TARGET_IP` ของ `secrets.h` แล้ว upload ใหม่ |
-| ปล่อยมือแล้วค่าไม่กลับ 0 | เอามือออกนิ่งๆ 3 วินาที บอร์ดจะตั้งศูนย์ใหม่เอง (Serial ขึ้น `Baseline re-zeroed automatically`) ถ้ายังไม่หาย พิมพ์ `b` ใน Serial Monitor |
+| ปล่อยมือแล้วค่าไม่กลับ 0 | เอามือออกนิ่งๆ 3 วินาที บอร์ดจะตั้งศูนย์ใหม่เอง (Serial ขึ้น `Baseline re-zeroed automatically`) ถ้ายังค้างเป็นค่าบวก (ฐานหุ่นขยับเข้ามาหลังเปิดเครื่อง) เอามือออกแล้วพิมพ์ `b` ใน Serial Monitor |
 | `serve.py` ขึ้น `Address already in use` | มี `serve.py` หรือ Unity อีกตัวเปิดอยู่ ปิดก่อน |
 
 ## ใช้กับ VR

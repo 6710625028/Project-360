@@ -267,9 +267,9 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.xr.openxr.picoxr": {
-      "version": "file:F:/copy from 2023-present/save/Downloads/PICO-Unity-OpenXR-SDK-main/PICO-Unity-OpenXR-SDK-main",
+      "version": "file:com.unity.xr.openxr.picoxr",
       "depth": 0,
-      "source": "local",
+      "source": "embedded",
       "dependencies": {
         "com.unity.xr.core-utils": "2.2.0",
         "com.unity.xr.openxr": "1.8.2"

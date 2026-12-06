@@ -43,6 +43,11 @@ VR CPR Training and Assessment System on PICO 4 using Microcontroller and Pressu
 5. เป็นการประยุกต์ใช้ความรู้ด้าน VR, Microcontroller, Sensor และ Software Development ในการพัฒนาระบบจริง
 6. สามารถต่อยอดไปสู่ระบบฝึกอบรมและระบบติดตามผลสำหรับผู้สอนได้ในอนาคต
 
+### คู่มือ
+- [ทดสอบครบวงจรบนแว่น PICO 4](CPR-Unity-Project/README.md)
+- [ESP32 และเซนเซอร์](CPR-Project-Hardware/ESP32/README.md)
+- [Checklist ทดสอบระบบรวม หุ่น → ESP32 → แว่น](ทดสอบระบบรวม.md)
+
 # ชื่อสมาชิก 
 1. นาย พัชรพล ศรีประเสริฐ รหัสนักศึกษา 6709616707
 2. นาย ณัฐชนน  จีใจ   รหัสนักศึกษา  6710615102

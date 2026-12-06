@@ -24,8 +24,9 @@ public class CPRDashboardView : MonoBehaviour
     public GameObject timerGroup;
 
     [Header("Header")]
-    public Image[] stepChips;
-    public TextMeshProUGUI[] stepLabels;
+    public TextMeshProUGUI stepTitle;
+    public Image[] stepChips;              // progress segments, one per step
+    public TextMeshProUGUI[] stepLabels;   // unused since the redesign; kept so older scenes still load
     public TextMeshProUGUI timerText;
 
     [Header("Intro")]
@@ -34,6 +35,7 @@ public class CPRDashboardView : MonoBehaviour
     [Header("Compression tiles")]
     public Tile depthTile, rateTile, recoilTile, ccfTile;
     public TextMeshProUGUI feedbackText;
+    public Image feedbackStripe;
     public TextMeshProUGUI scoreText;
 
     [Header("Footer")]
@@ -52,7 +54,10 @@ public class CPRDashboardView : MonoBehaviour
     static readonly Color Ink = new Color32(0xF2, 0xF4, 0xF5, 0xFF);
     static readonly Color ChipText = new Color32(0x9A, 0xA3, 0xAD, 0xFF);
     static readonly Color ChipActiveText = new Color32(0x12, 0x16, 0x1C, 0xFF);
-    static readonly Color TileNeutral = new Color(1f, 1f, 1f, 0.05f);
+    static readonly Color Card = new Color32(0x19, 0x20, 0x2A, 0xFF);
+    static readonly Color SegDone = new Color32(0x3D, 0xD6, 0xA3, 0xFF);
+    static readonly Color SegTodo = new Color32(0x2A, 0x33, 0x3E, 0xFF);
+    static readonly string[] StepNames = { "พบเหตุ", "ตรวจการหายใจ", "โทร 1669", "กดหน้าอก", "สรุปผล" };
 
     const float CmFullScale = 7f;
     static readonly string[] Instructions =
@@ -62,6 +67,22 @@ public class CPRDashboardView : MonoBehaviour
         "ตบไหล่และเรียกเสียงดัง\nดูว่าหน้าอกขยับหรือไม่\nภายใน 10 วินาที",
         "ผู้ป่วยไม่หายใจ\nโทร 1669 ทันที\nและขอให้คนช่วยหาเครื่อง AED",
     };
+
+    void Awake()
+    {
+        // Break Thai lines only between words, for every text on the dashboard and the mini HUD.
+        AttachThaiBreaks(transform);
+        if (hudDepthValue != null) AttachThaiBreaks(hudDepthValue.canvas.transform);
+    }
+
+    static void AttachThaiBreaks(Transform root)
+    {
+        foreach (var t in root.GetComponentsInChildren<TMP_Text>(true))
+        {
+            t.textPreprocessor = ThaiLineBreaker.Instance;
+            t.SetAllDirty();
+        }
+    }
 
     void Update()
     {
@@ -75,11 +96,8 @@ public class CPRDashboardView : MonoBehaviour
         SetActive(timerGroup, state == CPRLogicManager.ScenarioState.Compressions);
 
         for (int i = 0; i < stepChips.Length; i++)
-        {
-            bool on = i == step;
-            stepChips[i].color = on ? Ink : Color.clear;
-            if (i < stepLabels.Length) stepLabels[i].color = on ? ChipActiveText : ChipText;
-        }
+            stepChips[i].color = i < step ? SegDone : i == step ? Ink : SegTodo;
+        SetText(stepTitle, $"<size=64%><color=#8A949E>ขั้นที่ {step + 1}/5</color></size>  {StepNames[step]}");
 
         if (nextLabel != null)
             nextLabel.text = state == CPRLogicManager.ScenarioState.Summary ? "เริ่มใหม่"
@@ -117,6 +135,12 @@ public class CPRDashboardView : MonoBehaviour
 
         scoreText.text = cpr.score.ToString("0");
         feedbackText.text = Feedback(started, depthState, rateState, recoilState);
+        if (feedbackStripe != null)
+        {
+            bool allGood = started && depthState == 2 && (rateState == 2 || rateState == 0) && recoilState == 2
+                && Time.time - cpr.LastCompressionTime <= cpr.pauseThresholdSeconds;
+            feedbackStripe.color = !started ? Muted : allGood ? Good : Warn;
+        }
     }
 
     string Feedback(bool started, int depthState, int rateState, int recoilState)
@@ -160,8 +184,8 @@ public class CPRDashboardView : MonoBehaviour
         sumRate.text = $"{s.ratePercentage:0}%";
         sumRecoil.text = $"{s.recoilPercentage:0}%";
         sumCcf.text = $"{s.ccfPercentage:0}%";
-        sumCount.text = s.totalCompressions.ToString();
-        sumPauses.text = s.pauseCount.ToString();
+        sumCount.text = WithUnit(s.totalCompressions.ToString(), "ครั้ง");
+        sumPauses.text = WithUnit(s.pauseCount.ToString(), "ครั้ง");
         sumTime.text = $"{Mathf.FloorToInt(s.totalTimeSeconds / 60f):00}:{Mathf.FloorToInt(s.totalTimeSeconds % 60f):00}";
     }
 
@@ -171,7 +195,7 @@ public class CPRDashboardView : MonoBehaviour
         tile.status.text = status;
         Color c = state == 2 ? Good : state == 0 ? Muted : Warn;
         tile.status.color = c;
-        tile.background.color = state == 0 ? TileNeutral : new Color(c.r, c.g, c.b, 0.14f);
+        tile.background.color = state == 0 ? Card : Color.Lerp(Card, c, 0.18f);
     }
 
     static void SetStatus(TextMeshProUGUI t, bool started, bool ok, string bad)
@@ -183,7 +207,7 @@ public class CPRDashboardView : MonoBehaviour
 
     // Number big, unit small and grey, in one label so the unit always sits right after the number.
     static string WithUnit(string value, string unit) =>
-        string.IsNullOrEmpty(unit) || value == "–" ? value : $"{value}<size=38%><color=#C4CBD2> {unit}</color></size>";
+        string.IsNullOrEmpty(unit) || value == "–" ? value : $"{value}<size=45%><color=#B8C0C8> {unit}</color></size>";
 
     static void SetText(TextMeshProUGUI t, string s) { if (t != null) t.text = s; }
     static void SetActive(GameObject go, bool on) { if (go != null && go.activeSelf != on) go.SetActive(on); }

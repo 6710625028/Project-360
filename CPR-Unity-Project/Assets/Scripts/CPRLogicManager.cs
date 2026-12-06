@@ -101,6 +101,7 @@ public class CPRLogicManager : MonoBehaviour
     private int tooShallowCompressions = 0;
     private int tooDeepCompressions = 0;
     private int goodRateCompressions = 0;
+    private int ratedCompressions = 0; // presses with an interval before them; only these can be judged for rate
     private int fullRecoilCount = 0;
     private int pauseCount = 0;
     private float totalDepthCmSum = 0f;
@@ -249,8 +250,12 @@ public class CPRLogicManager : MonoBehaviour
         else if (depth < goodDepthMin) tooShallowCompressions++;
         else tooDeepCompressions++;
 
-        bool goodRate = (totalCompressions == 1) || (CurrentBpm >= targetBpmMin && CurrentBpm <= targetBpmMax);
-        if (goodRate) goodRateCompressions++;
+        // No interval yet (first press, or first after a pause): rate cannot be judged, so the press is left out of rate %.
+        if (compressionTimestamps.Count >= 2)
+        {
+            ratedCompressions++;
+            if (CurrentBpm >= targetBpmMin && CurrentBpm <= targetBpmMax) goodRateCompressions++;
+        }
 
         OnCompressionDetected?.Invoke(totalCompressions);
         RecalculateScore();
@@ -260,7 +265,7 @@ public class CPRLogicManager : MonoBehaviour
     {
         if (compressionTimestamps.Count < 2)
         {
-            CurrentBpm = 110f;
+            CurrentBpm = 0f; // one press has no interval to measure
             return;
         }
 
@@ -279,6 +284,8 @@ public class CPRLogicManager : MonoBehaviour
 
         pauseOpen = true;
         pauseCount++;
+        compressionTimestamps.Clear(); // the pause is penalised here, not again as a slow rate
+        CurrentBpm = 0f;
         score = Mathf.Max(0f, score - pausePenalty);
         OnPauseDetected?.Invoke(sinceLast);
         OnScoreUpdated?.Invoke(score);
@@ -289,7 +296,7 @@ public class CPRLogicManager : MonoBehaviour
         if (totalCompressions == 0) return;
 
         float depthRatio = (float)goodDepthCompressions / totalCompressions;
-        float rateRatio = (float)goodRateCompressions / totalCompressions;
+        float rateRatio = ratedCompressions > 0 ? (float)goodRateCompressions / ratedCompressions : 0f;
         float recoilRatio = (float)fullRecoilCount / totalCompressions;
 
         // AHA-aligned weighting: Depth 40%, Rate 40%, Recoil 20%
@@ -316,7 +323,7 @@ public class CPRLogicManager : MonoBehaviour
             {
                 ThingsBoardBridge.Instance.UpdateCPRMetrics(
                     0f,
-                    Mathf.RoundToInt(CurrentBpm),
+                    Mathf.RoundToInt(GetSummary().averageBpm), // CurrentBpm is 0 if the trainee ended mid-pause
                     Mathf.RoundToInt(score),
                     Mathf.Round(CurrentCCF * 10f) / 10f
                 );
@@ -333,6 +340,7 @@ public class CPRLogicManager : MonoBehaviour
         tooShallowCompressions = 0;
         tooDeepCompressions = 0;
         goodRateCompressions = 0;
+        ratedCompressions = 0;
         fullRecoilCount = 0;
         pauseCount = 0;
         totalDepthCmSum = 0f;
@@ -369,7 +377,7 @@ public class CPRLogicManager : MonoBehaviour
     public ScoreSummary GetSummary()
     {
         float depthPct = totalCompressions > 0 ? ((float)goodDepthCompressions / totalCompressions) * 100f : 0f;
-        float ratePct = totalCompressions > 0 ? ((float)goodRateCompressions / totalCompressions) * 100f : 0f;
+        float ratePct = ratedCompressions > 0 ? ((float)goodRateCompressions / ratedCompressions) * 100f : 0f;
         float recoilPct = totalCompressions > 0 ? ((float)fullRecoilCount / totalCompressions) * 100f : 0f;
         float avgDepthCm = totalCompressions > 0 ? (totalDepthCmSum / totalCompressions) : 0f;
         float avgBpm = measuredBpmCount > 0 ? (measuredBpmSum / measuredBpmCount) : 0f;

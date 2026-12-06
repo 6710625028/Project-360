@@ -60,12 +60,7 @@ public class ESP32MockSender : MonoBehaviour
     {
         isSending = true;
         StopUiSimulatorIfRunning();
-
-        var cprManager = GetComponent<CPRLogicManager>();
-        if (cprManager != null && cprManager.currentState == CPRLogicManager.ScenarioState.Compressions)
-        {
-            cprManager.ResetCompressionStats();
-        }
+        // No stats reset here: stopping and restarting the mock mid-session continues the count (entering step 4 already resets).
 
         if (sendCoroutine == null)
             sendCoroutine = StartCoroutine(SendLoop());

@@ -114,6 +114,42 @@ public class CPRLogicManagerTests
             "A slow compression rate should fall below the minimum target BPM.");
     }
 
+    [Test]
+    public void Bpm_IsZeroUntilTwoPresses()
+    {
+        SimulateCompression(manager, GoodDepth, 1f);
+        Assert.AreEqual(0f, manager.CurrentBpm, "One press has no interval to measure.");
+    }
+
+    [Test]
+    public void Bpm_AfterPause_DoesNotCountThePauseAsAnInterval()
+    {
+        float interval = 60f / 110f, t = 0f;
+        for (int i = 0; i < 6; i++) { SimulateCompression(manager, GoodDepth, t); t += interval; }
+        manager.Tick(t + 10f, 0.1f); // 10 s stop -> pause
+        t += 10f;
+        for (int i = 0; i < 3; i++) { SimulateCompression(manager, GoodDepth, t); t += interval; }
+
+        Assert.AreEqual(110f, manager.CurrentBpm, 1f);
+        Assert.AreEqual(7, manager.GetSummary().goodRateCompressions,
+            "The 7 presses with an interval before them are good rate; the first of each run has none to judge.");
+        Assert.AreEqual(100f, manager.GetSummary().ratePercentage, 0.01f,
+            "The pause is penalised once, as a pause, not again as bad rate.");
+    }
+
+    [Test]
+    public void SlowPressesWithPausesBetween_AreNotShownAsGoodRate()
+    {
+        // one press every 3 s: every gap is a pause, so no press ever has a rate to judge
+        for (int i = 0; i < 5; i++)
+        {
+            SimulateCompression(manager, GoodDepth, i * 3f);
+            manager.Tick(i * 3f + 2.5f, 0.1f);
+        }
+        Assert.AreEqual(0f, manager.GetSummary().ratePercentage,
+            "Pressing every 3 s is far too slow and must not show as 100% correct rate.");
+    }
+
     // -----------------------------------------------------------
     // PAUSE DETECTION
     // -----------------------------------------------------------

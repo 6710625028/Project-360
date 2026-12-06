@@ -16,11 +16,24 @@ public static class CPROfficeBuilder
     const float PropScale = 0.8f; // Office Pack props are ~25% oversized (desk 0.95 m, vending 2.4 m); 0.8 brings them to real sizes next to Joe
     const float WorldScale = 2.6f; // the existing rig and Joe are scaled ~2.5-2.8x, so the room is too
 
-    static readonly Color Ink = Hex("F2F4F5");
-    static readonly Color Muted = Hex("C4CBD2");
-    static readonly Color Dim = Hex("9AA3AD");
-    static readonly Color Good = Hex("3DD6A3");
-    static readonly Color Panel = new Color(0.047f, 0.058f, 0.075f, 1f); // opaque: a see-through panel lets the floor show behind the text
+    // Pool-deck palette (CPRDashboardView repeats these values): deep-water navy, chalk figures,
+    // rescue yellow only on what to do now, lifeguard red for the needle and for stopping.
+    static readonly Color Ink = Hex("F4F7FA");       // chalk white
+    static readonly Color Muted = Hex("9FC0DD");     // secondary text on navy (>= 7:1)
+    static readonly Color Dim = Hex("6F93B5");       // scale numbers
+    static readonly Color Good = Hex("3DD6A3");      // in target
+    static readonly Color Warn = Hex("FF6B5E");      // off target
+    static readonly Color Rescue = Hex("FFD23F");    // what to do now
+    static readonly Color Lifeguard = Hex("E03A2F"); // needle, stop
+    static readonly Color Water = Hex("4FA3E0");     // live depth
+    static readonly Color Bezel = Hex("061528");     // screen frame and control strip
+    static readonly Color ScreenBg = Hex("0B2A4A");  // deep water
+    static readonly Color TileLine = new Color(0.27f, 0.47f, 0.68f, 0.18f); // pool-tile grout
+    static readonly Color Card = Hex("071C33");      // wells sunk into the screen
+    static readonly Color Line = Hex("1E4A75");      // tracks, buttons, steps still to come
+    // Screen layout (canvas px, top-left origin): header, rope, body, footer row inside the screen; control strip below it.
+    // Taller screen (was 700): step 4 gets a full-width wave row instead of squeezing everything into one band.
+    const float W = 920, H = 860, Pad = 32, CW = W - 2 * Pad, ScreenH = 784, Top = 124, BodyH = 560, FootRow = 584, GroupH = 648, TrayY = 802;
 
     static TMP_FontAsset regular, semibold, bold;
     static Sprite rounded;
@@ -378,21 +391,21 @@ public static class CPROfficeBuilder
         EditorUtility.SetDirty(rx);
 
         // Objects the original scripts reference live inside the groups after a first build: move them out first.
-        foreach (var n in new[] { "Header/InfoButton", "IntroGroup/Image", "CompressionGroup/WaveCard/GraphPanel" })
+        foreach (var n in new[] { "Header/InfoButton", "Header/CalibrateButton", "Header/CaptureButton", "Header/RecordButton", "IntroGroup/Image", "IntroGroup/IllustrationWell/Image", "CompressionGroup/WaveCard/GraphPanel" })
         {
             var t = canvas.Find(n);
             if (t != null) t.SetParent(canvas, false);
         }
         var gp = canvas.Find("GraphPanel");
         if (gp != null) gp.SetParent(canvas.Find("SimulatorContainer"), false);
-        foreach (var n in new[] { "PanelBG", "Header", "IntroGroup", "CompressionGroup", "SummaryGroup", "Footer" })
+        foreach (var n in new[] { "PanelBG", "Divider", "Header", "IntroGroup", "CompressionGroup", "SummaryGroup", "Footer", "Seg1", "Seg2", "Seg3", "Seg4", "Seg5" })
         {
             var t = canvas.Find(n);
             if (t != null) Object.DestroyImmediate(t.gameObject);
         }
 
-        canvas.sizeDelta = new Vector2(920, 640);
-        canvas.localScale = Vector3.one * 0.0045f; // ~1.6 x 1.1 m at real scale: a large wall screen, not a cinema
+        canvas.sizeDelta = new Vector2(W, H);
+        canvas.localScale = Vector3.one * 0.0045f; // ~1.6 x 1.2 m at real scale: a large wall screen, not a cinema
         canvas.parent.position = new Vector3(0f, 3.1f, 0f);
 
         foreach (var n in new[] { "InstructionText", "InstructionText (1)", "SummaryPanel/SummaryPanel (1)", "NextButton/NextButtonLabel",
@@ -406,145 +419,211 @@ public static class CPROfficeBuilder
         summaryPanel.GetComponent<Image>().color = Color.clear;
         Stretch(summaryPanel as RectTransform);
 
-        var bg = Img("PanelBG", canvas, 0, 0, 920, 640, Panel, 2f);
+        // A wall screen: deep-navy frame, the screen itself laid with a faint pool-tile grid, a control strip under it.
+        var bg = Img("PanelBG", canvas, 0, 0, W, H, Bezel, 1.6f);
         bg.transform.SetAsFirstSibling();
-        bg.raycastTarget = false;
+        var screen = Img("Screen", bg.transform, 8, 8, W - 16, ScreenH, ScreenBg, 2f);
+        var tiles = Img("PoolTiles", screen.transform, 0, 0, W - 16, ScreenH, TileLine, 1f);
+        tiles.sprite = GenSprite("PoolTile", 64, 0, true, (x, y) => x < 2 || y < 2 ? 1f : 0f);
+        tiles.type = Image.Type.Tiled; tiles.pixelsPerUnitMultiplier = 1.6f; // 40 px tiles
+        screen.raycastTarget = bg.raycastTarget = false;
 
-        // Header: step chips, timer, info
-        var header = Rect("Header", canvas, 28, 22, 864, 48);
-        string[] steps = { "1 พบเหตุ", "2 ตรวจการหายใจ", "3 โทร 1669", "4 กดหน้าอก", "5 สรุปผล" };
+        // ---- Header: step title, timer, tools; step segments underneath
+        var header = Rect("Header", canvas, Pad, 24, CW, 56);
+        view.stepTitle = Txt("StepTitle", header, 0, 0, 340, 56, "", 30, semibold, Ink, TextAlignmentOptions.MidlineLeft);
+        view.stepTitle.textWrappingMode = TextWrappingModes.NoWrap;
+
+        var timer = Rect("TimerGroup", header, 356, 0, 180, 56);
+        view.timerGroup = timer.gameObject;
+        Txt("Left", timer, 0, 0, 60, 56, "เหลือ", 20, regular, Muted, TextAlignmentOptions.MidlineLeft); // time left, not elapsed
+        view.timerText = Txt("Time", timer, 62, 0, 110, 56, "02:00", 38, bold, Ink, TextAlignmentOptions.MidlineLeft);
+        view.timerText.textWrappingMode = TextWrappingModes.NoWrap;
+
+        // The friend's tool buttons keep their objects (CPRScenarioController holds references to them).
+        float tx = CW;
+        foreach (var spec in new[] { "InfoButton:52", "RecordButton:52", "CaptureButton:52", "CalibrateButton:112" })
+        {
+            string n = spec.Split(':')[0]; float bw = float.Parse(spec.Split(':')[1]);
+            var b = canvas.Find(n) as RectTransform;
+            if (b == null) continue;
+            tx -= bw;
+            b.SetParent(header, false);
+            TopLeft(b, tx, 2, bw, 52);
+            tx -= 10;
+            var bimg = b.GetComponent<Image>();
+            bimg.sprite = rounded; bimg.type = Image.Type.Sliced; bimg.pixelsPerUnitMultiplier = 1.3f;
+            bimg.color = Line;
+            var lbl = b.Find("Label")?.GetComponent<TextMeshProUGUI>() ?? b.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (lbl != null) { Stretch(lbl.rectTransform); lbl.alignment = TextAlignmentOptions.Center; }
+            if (n == "InfoButton") { Restyle(lbl, "", 26, bold, Ink); IconChild(b, "InfoIcon", InfoIcon()); }
+            else if (lbl != null) { Restyle(lbl, null, 19, semibold, Ink); lbl.enableAutoSizing = false; }
+            foreach (var icon in b.GetComponentsInChildren<Image>(true))
+                if (icon.transform != b) (icon.transform as RectTransform).sizeDelta = new Vector2(26, 26);
+        }
+
         view.stepChips = new Image[5];
-        view.stepLabels = new TextMeshProUGUI[5];
-        float x = 0;
+        view.stepLabels = new TextMeshProUGUI[0];
+        float segW = (CW - 4 * 8) / 5f;
         for (int i = 0; i < 5; i++)
         {
-            var probe = Txt("probe", header, 0, 0, 400, 40, steps[i], 16, semibold, Dim, TextAlignmentOptions.Center);
-            float w = probe.preferredWidth + 26;
-            Object.DestroyImmediate(probe.gameObject);
-            var chip = Img("Step" + (i + 1), header, x, 4, w, 40, Color.clear, 6f);
-            view.stepChips[i] = chip;
-            view.stepLabels[i] = Txt("Label", chip.transform, 0, 0, w, 40, steps[i], 16, semibold, Dim, TextAlignmentOptions.Center);
-            x += w + 6;
+            view.stepChips[i] = Img("Seg" + (i + 1), canvas, Pad + i * (segW + 8), 94, segW, 8, Line, 4f); // plain solid step segments
         }
-        var timer = Rect("TimerGroup", header, 640, 0, 170, 48);
-        view.timerGroup = timer.gameObject;
-        view.timerText = Txt("Time", timer, 0, 0, 100, 48, "02:00", 34, bold, Ink, TextAlignmentOptions.MidlineRight);
-        Txt("Of", timer, 106, 6, 64, 40, "/ 2 นาที", 16, regular, Dim, TextAlignmentOptions.MidlineLeft);
 
-        var info = canvas.Find("SummaryPanel/InfoButton") ?? canvas.Find("InfoButton");
-        info.SetParent(header, false);
-        TopLeft(info as RectTransform, 820, 2, 44, 44);
-        info.GetComponent<Image>().sprite = rounded;
-        info.GetComponent<Image>().type = Image.Type.Sliced;
-        info.GetComponent<Image>().pixelsPerUnitMultiplier = 0.7f;
-        info.GetComponent<Image>().color = new Color(1, 1, 1, 0.1f);
-        Restyle(info.GetComponentInChildren<TextMeshProUGUI>(true), "i", 22, bold, Ink);
-
-        // Steps 1-3: illustration + instruction
-        var intro = Rect("IntroGroup", canvas, 28, 92, 864, 460);
+        // ---- Steps 1-3: illustration + one instruction that owns the screen
+        var intro = Rect("IntroGroup", canvas, Pad, Top, CW, GroupH);
         view.introGroup = intro.gameObject;
+        // Illustrations are 4:3; the well hugs the picture and sits centred in the body with the text.
+        const float illusH = 24 + 352 * 0.75f + 24, introY = (BodyH - 24 - illusH) / 2f;
+        var illusWell = Img("IllustrationWell", intro, 0, introY, 400, illusH, Card, 1.6f);
         var illus = canvas.Find("Image");
-        illus.SetParent(intro, false);
-        TopLeft(illus as RectTransform, 0, 0, 400, 300);
+        illus.SetParent(illusWell.transform, false);
+        TopLeft(illus as RectTransform, 24, 24, 352, 352 * 0.75f);
         illus.GetComponent<Image>().preserveAspect = true;
-        view.instructionText = Txt("Instruction", intro, 428, 10, 436, 250, "", 30, semibold, Ink, TextAlignmentOptions.TopLeft);
-        view.instructionText.lineSpacing = 10;
-        view.instructionText.textWrappingMode = TextWrappingModes.NoWrap;
-        Txt("Hint", intro, 428, 280, 436, 60, "มองปุ่ม ถัดไป ค้างไว้ 1 วินาที เพื่อไปขั้นต่อไป", 18, regular, Dim, TextAlignmentOptions.TopLeft);
+        // Headline + numbered actions; every line is one whole phrase, so nothing wraps mid-thought.
+        view.instructionText = Txt("Instruction", intro, 440, introY, CW - 440, illusH, "", 32, semibold, Ink, TextAlignmentOptions.MidlineLeft);
+        view.instructionText.lineSpacing = 22;
+        var hintCard = Img("HintCard", intro, 0, FootRow, CW - 226, 64, Card, 1.6f);
+        Txt("Hint", hintCard.transform, 24, 0, CW - 274, 64, "มองปุ่ม ถัดไป ค้างไว้ 1 วินาที หรือชี้มือแล้วจีบนิ้ว เพื่อไปขั้นต่อไป", 21, regular, Muted, TextAlignmentOptions.MidlineLeft);
 
-        // Step 4: tiles, waveform, feedback
-        var comp = Rect("CompressionGroup", canvas, 28, 88, 864, 470);
+        // ---- Step 4: pace-clock dial (rate + time), depth marker, recoil/CCF, wave, cue bar
+        var comp = Rect("CompressionGroup", canvas, Pad, Top, CW, GroupH);
         view.compressionGroup = comp.gameObject;
-        float tw = (864 - 3 * 14) / 4f;
-        view.depthTile = TileUI(comp, 0, tw, "ความลึก", "ซม.");
-        view.rateTile = TileUI(comp, 1, tw, "จังหวะ", "/นาที");
-        view.recoilTile = TileUI(comp, 2, tw, "ปล่อยคืนสุด", "%");
-        view.ccfTile = TileUI(comp, 3, tw, "เวลากดจริง (CCF)", "%");
-
-        var card = Img("WaveCard", comp, 0, 166, 864, 222, new Color(1, 1, 1, 0.04f), 2f);
-        Txt("Title", card.transform, 20, 12, 400, 28, "คลื่นการกด", 16, regular, Muted, TextAlignmentOptions.TopLeft);
-        Img("Swatch", card.transform, 640, 19, 14, 10, new Color(Good.r, Good.g, Good.b, 0.35f), 8f);
-        Txt("Legend", card.transform, 660, 12, 190, 28, "ช่วงเป้าหมาย 5–6 ซม.", 16, regular, Muted, TextAlignmentOptions.TopLeft);
-        string[] ticks = { "7", "5", "3", "0" };
-        float[] tickCm = { 7, 5, 3, 0 };
-        for (int i = 0; i < 4; i++)
-            Txt("Tick" + ticks[i], card.transform, 16, 48 + 156 * (1 - tickCm[i] / 7f) - 10, 30, 20, ticks[i], 14, regular, Dim, TextAlignmentOptions.MidlineRight);
+        // Row 1: pace clock | depth marker | recoil + CCF.  Row 2: the wave across the full width.
+        const float row1 = 384, waveY = row1 + 16, waveH = BodyH - waveY;
+        BuildPaceClock(comp, view, 0, 0, row1);
+        BuildDepthMarker(comp, view, 408, 0, 170, row1);
+        float colX = 602, rw = CW - colX, tileH = (row1 - 16) / 2f;
+        view.recoilTile = TileUI(comp, colX, 0, rw, tileH, "ปล่อยคืนสุด", "%");
+        view.ccfTile = TileUI(comp, colX, tileH + 16, rw, tileH, "กดต่อเนื่อง (CCF)", "%");
+        var card = Img("WaveCard", comp, 0, waveY, CW, waveH, Card, 1.6f);
+        Txt("Title", card.transform, 24, 10, CW - 48, 28, "คลื่นการกด · 0–7 ซม.", 19, regular, Muted, TextAlignmentOptions.MidlineLeft);
         var graph = canvas.Find("SimulatorContainer/GraphPanel");
         graph.SetParent(card.transform, false);
-        TopLeft(graph as RectTransform, 56, 48, 788, 156);
+        TopLeft(graph as RectTransform, 20, 44, CW - 40, waveH - 58);
         var g = graph.GetComponent<UIGraphRenderer>();
-        g.lineColor = Ink; g.lineThickness = 4f;
-        g.targetZoneColor = new Color(Good.r, Good.g, Good.b, 0.22f);
-        g.targetLineColor = new Color(Good.r, Good.g, Good.b, 0.6f);
-        g.dangerLineColor = new Color(0.96f, 0.71f, 0.28f, 0.6f);
-        g.baselineColor = new Color(1, 1, 1, 0.18f);
+        g.lineColor = Ink; g.lineThickness = 3f;
+        g.targetZoneColor = new Color(Good.r, Good.g, Good.b, 0.25f);
+        g.targetLineColor = new Color(Good.r, Good.g, Good.b, 0.7f);
+        g.dangerLineColor = new Color(Warn.r, Warn.g, Warn.b, 0.7f);
+        g.baselineColor = new Color(Ink.r, Ink.g, Ink.b, 0.2f);
         EditorUtility.SetDirty(g);
 
-        view.feedbackText = Txt("Feedback", comp, 0, 404, 680, 52, "", 26, semibold, Ink, TextAlignmentOptions.MidlineLeft);
-        Txt("ScoreLabel", comp, 690, 404, 80, 52, "คะแนน", 16, regular, Muted, TextAlignmentOptions.MidlineRight);
-        view.scoreText = Txt("Score", comp, 774, 396, 90, 64, "100", 46, bold, Ink, TextAlignmentOptions.MidlineRight);
+        // Yellow carries only the instruction; the running score sits in its own well beside it.
+        const float cueW = CW - 226 - 136;
+        view.cueBar = Img("CueBar", comp, 0, FootRow, cueW, 64, Rescue, 1.6f);
+        view.feedbackText = Txt("Feedback", view.cueBar.transform, 24, 0, cueW - 40, 64, "", 28, bold, ScreenBg, TextAlignmentOptions.MidlineLeft);
+        view.feedbackText.textWrappingMode = TextWrappingModes.NoWrap;
+        var scoreWell = Img("ScoreWell", comp, cueW + 12, FootRow, 124, 64, Card, 1.6f);
+        Txt("Label", scoreWell.transform, 16, 4, 92, 22, "คะแนน", 16, regular, Muted, TextAlignmentOptions.TopLeft);
+        view.scoreText = Txt("Score", scoreWell.transform, 16, 22, 92, 40, "0", 34, bold, Ink, TextAlignmentOptions.MidlineLeft);
+        view.scoreText.textWrappingMode = TextWrappingModes.NoWrap;
 
-        // Step 5: summary
-        var sum = Rect("SummaryGroup", canvas, 28, 92, 864, 460);
+        // ---- Step 5: summary on the same instruments: score on the pace-clock face, results on one ruled board
+        var sum = Rect("SummaryGroup", canvas, Pad, Top, CW, GroupH);
         view.summaryGroup = sum.gameObject;
-        var scoreCard = Img("ScoreCard", sum, 0, 0, 300, 440, new Color(1, 1, 1, 0.05f), 2f);
-        Txt("Label", scoreCard.transform, 28, 28, 244, 30, "คะแนนรวม", 20, regular, Muted, TextAlignmentOptions.TopLeft);
-        view.sumScore = Txt("Score", scoreCard.transform, 28, 66, 244, 140, "0", 120, bold, Ink, TextAlignmentOptions.TopLeft);
-        Txt("Of", scoreCard.transform, 28, 214, 244, 30, "จาก 100", 18, regular, Dim, TextAlignmentOptions.TopLeft);
-        view.sumVerdict = Txt("Verdict", scoreCard.transform, 28, 260, 244, 120, "", 26, semibold, Good, TextAlignmentOptions.TopLeft);
-        string[] labels = { "ความลึกถูกต้อง", "จังหวะถูกต้อง", "ปล่อยคืนสุด", "เวลากดจริง (CCF)", "จำนวนครั้งที่กด", "หยุดเกิน 2 วินาที (ครั้ง)", "เวลาที่ใช้", "" };
+        var disc = GenSprite("Disc", 256, 0, false, (px, py) => Annulus(px, py, 256, 0f));
+        var rim = GenSprite("RingThin", 256, 0, false, (px, py) => Annulus(px, py, 256, 0.93f));
+        const float sd = 460;
+        var face = Img("ScoreClock", sum, 0, (BodyH - sd) / 2f, sd, sd, Card, 1f);
+        face.sprite = disc; face.type = Image.Type.Simple;
+        Ring(face.transform, "RimTrack", sd, rim, Line, 1f, 0f);
+        view.sumScoreRing = Ring(face.transform, "ScoreRim", sd, rim, Good, 0f, 0f);
+        var sl = Txt("Label", face.transform, 0, 0, 240, 30, "คะแนนรวม", 22, regular, Muted, TextAlignmentOptions.Center);
+        Center(sl.rectTransform, new Vector2(0, 110));
+        view.sumScore = Txt("Score", face.transform, 0, 0, 300, 170, "0", 160, bold, Ink, TextAlignmentOptions.Center);
+        Center(view.sumScore.rectTransform, new Vector2(0, 0));
+        var of = Txt("Of", face.transform, 0, 0, 240, 30, "จาก 100", 22, regular, Muted, TextAlignmentOptions.Center);
+        Center(of.rectTransform, new Vector2(0, -104));
+
+        var verdictWell = Img("VerdictWell", sum, 0, FootRow, CW - 226, 64, Card, 1.6f);
+        view.sumVerdict = Txt("Verdict", verdictWell.transform, 24, 0, CW - 274, 64, "", 30, bold, Good, TextAlignmentOptions.MidlineLeft);
+        view.sumVerdict.textWrappingMode = TextWrappingModes.NoWrap;
+
+        const float bx = 488, bw2 = CW - bx;
+        var board = Img("ResultsBoard", sum, bx, 0, bw2, BodyH, Card, 1.6f).transform;
+        string[] labels = { "ความลึกถูกต้อง", "จังหวะถูกต้อง", "ปล่อยคืนสุด", "กดต่อเนื่อง (CCF)", "จำนวนครั้งที่กด", "หยุดกดเกิน 2 วินาที", "เวลาที่ใช้" };
         var vals = new TextMeshProUGUI[7];
-        float cw = (548 - 14) / 2f;
+        view.sumBars = new Image[4];
+        var solid = SolidSprite();
+        const float top0 = 20, rowH = (BodyH - 2 * top0) / 7f;
         for (int i = 0; i < 7; i++)
         {
-            float cx = 316 + (i % 2) * (cw + 14), cy = (i / 2) * 112;
-            var c = Img("Stat" + i, sum, cx, cy, cw, 98, new Color(1, 1, 1, 0.05f), 2.5f);
-            Txt("Label", c.transform, 20, 14, cw - 40, 26, labels[i], 16, regular, Muted, TextAlignmentOptions.TopLeft);
-            vals[i] = Txt("Value", c.transform, 20, 40, cw - 40, 48, "–", 36, bold, Ink, TextAlignmentOptions.TopLeft);
+            float ry = top0 + i * rowH;
+            if (i > 0) Img("Rule" + i, board, 24, ry, bw2 - 48, 2, Line, 4f).sprite = solid;
+            // label over a full-width bar on the left, value on the right
+            bool bar = i < 4;
+            Txt("Label" + i, board, 24, ry + (bar ? 8 : 0), bw2 - 180, bar ? 34 : rowH, labels[i], 20, regular, Muted, TextAlignmentOptions.MidlineLeft);
+            vals[i] = Txt("Value" + i, board, bw2 - 154, ry, 130, rowH, "–", 32, bold, Ink, TextAlignmentOptions.MidlineRight);
+            vals[i].textWrappingMode = TextWrappingModes.NoWrap;
+            if (!bar) continue;
+            const float barW = bw2 - 48 - 150;
+            var track = Img("Track" + i, board, 24, ry + 48, barW, 10, Line, 8f);
+            var fill = Img("Bar" + i, track.transform, 0, 0, barW, 10, Good, 8f);
+            fill.sprite = solid; fill.type = Image.Type.Filled; fill.fillMethod = Image.FillMethod.Horizontal; fill.fillAmount = 0f;
+            view.sumBars[i] = fill;
+            // 80 % target tick on every bar
+            Img("Target", track.transform, barW * 0.8f - 1, -4, 3, 18, Ink, 8f).sprite = solid;
         }
         view.sumDepth = vals[0]; view.sumRate = vals[1]; view.sumRecoil = vals[2]; view.sumCcf = vals[3];
         view.sumCount = vals[4]; view.sumPauses = vals[5]; view.sumTime = vals[6];
 
-        // Footer: simulator tools (left, step 4 only) and the Next button (right)
+        // ---- Control strip under the screen: tester tools (step 4 only)
         var sim = canvas.Find("SimulatorContainer") as RectTransform;
         Stretch(sim);
+        var testLabel = sim.Find("TestLabel");
+        if (testLabel != null) Object.DestroyImmediate(testLabel.gameObject);
+        view.testerTools = sim.gameObject;
+        Txt("TestLabel", sim, Pad, TrayY, 64, 48, "ทดสอบ", 17, regular, Muted, TextAlignmentOptions.MidlineLeft);
         string[] simButtons = { "StartSimButton", "AutoDemoButton", "MockToggleButton" };
         for (int i = 0; i < 3; i++)
         {
             var b = sim.Find(simButtons[i]) as RectTransform;
-            TopLeft(b, 28 + i * 150, 580, 140, 40);
+            TopLeft(b, Pad + 70 + i * 168, TrayY + 2, 156, 44);
             var im = b.GetComponent<Image>();
-            im.sprite = rounded; im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 1.6f; im.color = new Color(1, 1, 1, 0.08f);
+            im.sprite = rounded; im.type = Image.Type.Sliced; im.pixelsPerUnitMultiplier = 1.3f; im.color = Line;
             var l = b.GetComponentInChildren<TextMeshProUGUI>(true);
-            Restyle(l, null, 15, regular, Muted);
-            l.enableAutoSizing = true; l.fontSizeMin = 11; l.fontSizeMax = 15;
+            Stretch(l.rectTransform); l.alignment = TextAlignmentOptions.Center;
+            Restyle(l, null, 15, regular, Ink);
+            l.enableAutoSizing = false;
         }
-        TopLeft(sim.Find("DepthSlider") as RectTransform, 482, 590, 150, 20);
+        var slider = sim.Find("DepthSlider") as RectTransform;
+        TopLeft(slider, Pad + 70 + 3 * 168 + 12, TrayY + 14, 180, 20);
+        foreach (var im in slider.GetComponentsInChildren<Image>(true))
+            im.color = im.name == "Background" ? Line : im.name == "Fill" ? Water : Ink;
 
         var next = canvas.Find("NextButton") as RectTransform;
-        TopLeft(next, 712, 572, 180, 52);
+        TopLeft(next, W - Pad - 210, Top + FootRow, 210, 64);
         var nimg = next.GetComponent<Image>();
-        nimg.sprite = rounded; nimg.type = Image.Type.Sliced; nimg.pixelsPerUnitMultiplier = 1.2f; nimg.color = Ink;
+        nimg.sprite = rounded; nimg.type = Image.Type.Sliced; nimg.pixelsPerUnitMultiplier = 1.1f; nimg.color = Ink;
+        view.nextButton = nimg;
         var nl = next.Find("Label");
         if (nl != null) Object.DestroyImmediate(nl.gameObject);
-        view.nextLabel = Txt("Label", next, 0, 0, 180, 52, "ถัดไป", 22, semibold, Hex("12161C"), TextAlignmentOptions.Center);
+        view.nextLabel = Txt("Label", next, 0, 0, 210, 64, "ถัดไป", 26, bold, ScreenBg, TextAlignmentOptions.Center);
         next.SetAsLastSibling();
 
-        // Info modal: dark card above everything
+        // ---- Criteria page (i): full-screen card above everything
         var modal = canvas.Find("SummaryPanel/InfoModalPanel") ?? canvas.Find("InfoModalPanel");
         modal.SetParent(canvas, false);
         Stretch(modal as RectTransform);
         var mimg = modal.GetComponent<Image>();
-        mimg.sprite = rounded; mimg.type = Image.Type.Sliced; mimg.pixelsPerUnitMultiplier = 2f; mimg.color = new Color(0.08f, 0.1f, 0.13f, 0.98f);
+        mimg.sprite = rounded; mimg.type = Image.Type.Sliced; mimg.pixelsPerUnitMultiplier = 1.6f; mimg.color = ScreenBg;
         var itext = modal.Find("InfoText") as RectTransform;
-        TopLeft(itext, 40, 40, 780, 560);
-        Restyle(itext.GetComponent<TextMeshProUGUI>(), null, 18, regular, Ink);
+        TopLeft(itext, 48, 40, W - 140, H - 80);
+        var itmp = itext.GetComponent<TextMeshProUGUI>();
+        Restyle(itmp, null, 24, regular, Ink);
+        itmp.lineSpacing = 4;
+        itmp.enableAutoSizing = true; itmp.fontSizeMin = 18; itmp.fontSizeMax = 26;
         var close = modal.Find("CloseInfoButton") as RectTransform;
-        TopLeft(close, 852, 24, 44, 44);
+        TopLeft(close, W - 84, 28, 56, 56);
         close.GetComponent<Image>().sprite = rounded; close.GetComponent<Image>().type = Image.Type.Sliced;
-        close.GetComponent<Image>().pixelsPerUnitMultiplier = 0.7f; close.GetComponent<Image>().color = new Color(1, 1, 1, 0.12f);
-        Restyle(close.GetComponentInChildren<TextMeshProUGUI>(true), "X", 20, bold, Ink);
+        close.GetComponent<Image>().pixelsPerUnitMultiplier = 0.7f; close.GetComponent<Image>().color = Card;
+        Restyle(close.GetComponentInChildren<TextMeshProUGUI>(true), "", 24, bold, Ink);
+        IconChild(close, "CloseIcon", CloseIcon());
         modal.SetAsLastSibling();
+
+        // In the editor show only steps 1-3; CPRDashboardView switches groups while playing.
+        comp.gameObject.SetActive(false);
+        sum.gameObject.SetActive(false);
 
         BuildHud(hud, view);
         EditorUtility.SetDirty(view);
@@ -775,19 +854,18 @@ public static class CPROfficeBuilder
                 EditorUtility.SetDirty(ctrlSync);
             }
 
-            // 6. Build camera-attached Mini-HUD (Camera_HUD_Canvas) on Main Camera with live graph + Thai Depth/BPM
-            BuildCameraHudCanvas(mainCamGo.transform, cprLogic, out var hudGraph, out var hudDepth, out var hudBpm);
+            // 6. Camera-attached canvas for the screenshot toast and REC badge (no mini-HUD)
+            BuildCameraHudCanvas(mainCamGo.transform);
 
             // 7. Wire ESP32Receiver (both Dashboard graph and Camera HUD + 1.6x physical manikin depth scaling)
             if (receiver != null)
             {
                 receiver.cprManager = cprLogic;
                 receiver.mainGraphRenderer = canvas.Find("CompressionGroup/WaveCard/GraphPanel")?.GetComponent<UIGraphRenderer>();
-                receiver.hudGraphRenderer = hudGraph;
-                receiver.hudDepthText = hudDepth;
-                receiver.hudBpmText = hudBpm;
+                receiver.hudGraphRenderer = null;
+                receiver.hudDepthText = null;
+                receiver.hudBpmText = null;
                 receiver.listenPort = 8055;
-                receiver.espCommandPort = 8055;
                 receiver.depthScaleMultiplier = 1.6f;
                 EditorUtility.SetDirty(receiver);
             }
@@ -934,7 +1012,9 @@ public static class CPROfficeBuilder
         return btn;
     }
 
-    static void BuildCameraHudCanvas(Transform mainCamTransform, CPRLogicManager cprLogic, out UIGraphRenderer hudGraphOut, out TextMeshProUGUI hudDepthOut, out TextMeshProUGUI hudBpmOut)
+    // An empty camera-attached canvas: the screenshot toast and REC badge parent themselves to it.
+    // The old depth/BPM mini-HUD that lived here was removed (it blocked the view; the wall screen and HUDWindow show the same numbers).
+    static void BuildCameraHudCanvas(Transform mainCamTransform)
     {
         var existing = mainCamTransform.Find("Camera_HUD_Canvas");
         if (existing != null) Object.DestroyImmediate(existing.gameObject);
@@ -948,88 +1028,133 @@ public static class CPROfficeBuilder
         crt.localRotation = Quaternion.identity;
         crt.localScale = new Vector3(0.00072f, 0.00072f, 0.00072f);
         crt.sizeDelta = new Vector2(400f, 250f);
-
         var canvasComp = canvasGo.GetComponent<Canvas>();
         canvasComp.renderMode = RenderMode.WorldSpace;
         canvasComp.sortingOrder = 50;
-
-        // Rounded dark background card matching CPR_Office aesthetic
-        var bgGo = new GameObject("GraphBackground (1)", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        bgGo.transform.SetParent(crt, false);
-        var bgRt = bgGo.GetComponent<RectTransform>();
-        bgRt.anchorMin = bgRt.anchorMax = bgRt.pivot = new Vector2(0.5f, 0.5f);
-        bgRt.localScale = new Vector3(0.2f, 0.2f, 0.2f);
-        bgRt.anchoredPosition = new Vector2(0f, 0.2f);
-        bgRt.sizeDelta = new Vector2(436f, 134f);
-        var bgImg = bgGo.GetComponent<Image>();
-        bgImg.sprite = rounded;
-        bgImg.type = Image.Type.Sliced;
-        bgImg.pixelsPerUnitMultiplier = 2.5f;
-        bgImg.color = new Color(0.047f, 0.058f, 0.075f, 0.92f);
-        bgImg.raycastTarget = false;
-
-        // Live waveform graph on right side of Camera Mini-HUD
-        var graphGo = new GameObject("GraphPanel", typeof(RectTransform), typeof(CanvasRenderer), typeof(UIGraphRenderer));
-        graphGo.transform.SetParent(crt, false);
-        var grt = graphGo.GetComponent<RectTransform>();
-        grt.anchorMin = grt.anchorMax = grt.pivot = new Vector2(0.5f, 0.5f);
-        grt.localScale = new Vector3(0.2f, 0.2f, 0.2f);
-        grt.anchoredPosition = new Vector2(19.5f, 2f);
-        grt.sizeDelta = new Vector2(184f, 88f);
-        hudGraphOut = graphGo.GetComponent<UIGraphRenderer>();
-        hudGraphOut.cprManager = cprLogic;
-        hudGraphOut.lineColor = Ink;
-        hudGraphOut.lineThickness = 2.8f;
-        hudGraphOut.targetZoneColor = new Color(Good.r, Good.g, Good.b, 0.22f);
-        hudGraphOut.targetLineColor = new Color(Good.r, Good.g, Good.b, 0.65f);
-        hudGraphOut.dangerLineColor = new Color(0.96f, 0.71f, 0.28f, 0.65f);
-        hudGraphOut.baselineColor = new Color(1f, 1f, 1f, 0.22f);
-        hudGraphOut.raycastTarget = false;
-
-        // Thai Depth label on upper-left of Camera Mini-HUD
-        var depthGo = new GameObject("DepthText", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
-        depthGo.transform.SetParent(crt, false);
-        var drt = depthGo.GetComponent<RectTransform>();
-        drt.anchorMin = drt.anchorMax = drt.pivot = new Vector2(0.5f, 0.5f);
-        drt.localScale = new Vector3(0.2f, 0.2f, 0.2f);
-        drt.anchoredPosition = new Vector2(-26.2f, 5.2f);
-        drt.sizeDelta = new Vector2(158f, 44f);
-        hudDepthOut = depthGo.GetComponent<TextMeshProUGUI>();
-        hudDepthOut.alignment = TextAlignmentOptions.MidlineLeft;
-        hudDepthOut.textWrappingMode = TextWrappingModes.Normal;
-        hudDepthOut.raycastTarget = false;
-        Restyle(hudDepthOut, "<color=#A3A3A3>ความลึก:</color> <b>0.0 ซม.</b>\n<size=80%><color=#E5E5E5>(ซ้อมมือ)</color></size>", 16f, semibold, Ink);
-        hudDepthOut.enableAutoSizing = true;
-        hudDepthOut.fontSizeMin = 11f;
-        hudDepthOut.fontSizeMax = 16f;
-
-        // Thai BPM label on lower-left of Camera Mini-HUD
-        var bpmGo = new GameObject("BpmText", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
-        bpmGo.transform.SetParent(crt, false);
-        var brt = bpmGo.GetComponent<RectTransform>();
-        brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0.5f, 0.5f);
-        brt.localScale = new Vector3(0.2f, 0.2f, 0.2f);
-        brt.anchoredPosition = new Vector2(-26.2f, -5.5f);
-        brt.sizeDelta = new Vector2(158f, 28f);
-        hudBpmOut = bpmGo.GetComponent<TextMeshProUGUI>();
-        hudBpmOut.alignment = TextAlignmentOptions.MidlineLeft;
-        hudBpmOut.textWrappingMode = TextWrappingModes.NoWrap;
-        hudBpmOut.raycastTarget = false;
-        Restyle(hudBpmOut, "<color=#A3A3A3>จังหวะ:</color> --", 15f, semibold, Ink);
-        hudBpmOut.enableAutoSizing = true;
-        hudBpmOut.fontSizeMin = 11f;
-        hudBpmOut.fontSizeMax = 15f;
     }
 
-    static CPRDashboardView.Tile TileUI(Transform parent, int i, float w, string label, string unit)
+    static CPRDashboardView.Tile TileUI(Transform parent, float x, float y, float w, float h, string label, string unit)
     {
         var t = new CPRDashboardView.Tile();
-        t.background = Img("Tile" + i, parent, i * (w + 14), 0, w, 150, new Color(1, 1, 1, 0.05f), 2.5f);
-        Txt("Label", t.background.transform, 18, 14, w - 36, 26, label, 17, regular, Muted, TextAlignmentOptions.TopLeft);
+        t.background = Img("Tile_" + label, parent, x, y, w, h, Card, 1.6f);
+        Txt("Label", t.background.transform, 22, 14, w - 44, 30, label, 20, regular, Muted, TextAlignmentOptions.TopLeft);
         t.unit = unit;
-        t.value = Txt("Value", t.background.transform, 18, 38, w - 30, 66, "–", 52, bold, Ink, TextAlignmentOptions.BottomLeft);
-        t.status = Txt("Status", t.background.transform, 18, 108, w - 30, 28, "", 17, semibold, Muted, TextAlignmentOptions.TopLeft);
+        t.value = Txt("Value", t.background.transform, 22, 52, w - 32, 64, "–", 52, bold, Ink, TextAlignmentOptions.BottomLeft);
+        t.value.textWrappingMode = TextWrappingModes.NoWrap;
+        t.status = Txt("Status", t.background.transform, 22, h - 44, w - 34, 28, "", 21, semibold, Muted, TextAlignmentOptions.TopLeft);
+        t.status.textWrappingMode = TextWrappingModes.NoWrap;
         return t;
+    }
+
+    // Rate as a swim pace clock: needle over a 60-160 /min scale, 100-120 arc in green, rim = time left in the cycle.
+    static void BuildPaceClock(Transform parent, CPRDashboardView view, float x, float y, float d)
+    {
+        var disc = GenSprite("Disc", 256, 0, false, (px, py) => Annulus(px, py, 256, 0f));
+        var rim = GenSprite("RingThin", 256, 0, false, (px, py) => Annulus(px, py, 256, 0.93f));
+        var band = GenSprite("RingBand", 256, 0, false, (px, py) => Annulus(px, py, 256, 0.84f));
+
+        var face = Img("PaceClock", parent, x, y, d, d, Card, 1f);
+        face.sprite = disc; face.type = Image.Type.Simple;
+        var c = face.transform;
+        Ring(c, "RimTrack", d, rim, Line, 1f, 0f);
+        view.timerRing = Ring(c, "RimTime", d, rim, Ink, 1f, 0f);
+
+        float sweep = CPRDashboardView.DialSweep;
+        float inset = d - 64;
+        Ring(c, "ScaleTrack", inset, band, Line, 2 * sweep / 360f, sweep);
+        float a100 = CPRDashboardView.DialAngle(100f), a120 = CPRDashboardView.DialAngle(120f);
+        Ring(c, "TargetArc", inset, band, Good, (a120 - a100) / 360f, -a100);
+
+        float r = d / 2f;
+        for (int bpm = 60; bpm <= 160; bpm += 10)
+        {
+            float ang = CPRDashboardView.DialAngle(bpm);
+            bool major = bpm == 60 || bpm == 100 || bpm == 120 || bpm == 160;
+            var tick = Img("Tick" + bpm, c, 0, 0, major ? 4 : 3, major ? 20 : 12, major ? Ink : Muted, 4f);
+            tick.sprite = SolidSprite(); tick.type = Image.Type.Simple; // a 9-slice on 3 px rects draws lens-shaped slivers
+            Center(tick.rectTransform, Polar(r - 48 - (major ? 10 : 6), ang));
+            tick.rectTransform.localRotation = Quaternion.Euler(0, 0, -ang);
+            if (!major) continue;
+            var lbl = Txt("Label" + bpm, c, 0, 0, 56, 28, bpm.ToString(), 18, semibold, bpm == 100 || bpm == 120 ? Good : Dim, TextAlignmentOptions.Center);
+            Center(lbl.rectTransform, Polar(r - 92, ang));
+        }
+
+        var needle = Img("Needle", c, 0, 0, 10, r - 56, Lifeguard, 4f);
+        Center(needle.rectTransform, Vector2.zero);
+        needle.rectTransform.pivot = new Vector2(0.5f, 0f);
+        needle.rectTransform.localRotation = Quaternion.Euler(0, 0, -CPRDashboardView.DialAngle(CPRDashboardView.BpmMin));
+        view.rateNeedle = needle.rectTransform;
+        var hub = Img("Hub", c, 0, 0, 40, 40, Lifeguard, 1f);
+        hub.sprite = disc; hub.type = Image.Type.Simple;
+        Center(hub.rectTransform, Vector2.zero);
+
+        view.rateTile = new CPRDashboardView.Tile { unit = "/นาที" };
+        view.rateTile.value = Txt("Rate", c, 0, 0, 220, 80, "–", 72, bold, Ink, TextAlignmentOptions.Center);
+        view.rateTile.value.textWrappingMode = TextWrappingModes.NoWrap;
+        Center(view.rateTile.value.rectTransform, new Vector2(0, -108));
+        view.rateTile.status = Txt("RateStatus", c, 0, 0, 220, 30, "", 21, semibold, Muted, TextAlignmentOptions.Center);
+        Center(view.rateTile.status.rectTransform, new Vector2(0, -154));
+    }
+
+    // Depth as a pool depth marker on the same 0-7 cm scale as the wave: water rises with the press,
+    // a chalk line holds the last compression's depth, 5-6 cm band in green.
+    static void BuildDepthMarker(Transform parent, CPRDashboardView view, float x, float y, float w, float h)
+    {
+        var well = Img("DepthMarker", parent, x, y, w, h, Card, 1.6f);
+        var m = well.transform;
+        Txt("Label", m, 18, 10, w - 36, 30, "ความลึก", 20, regular, Muted, TextAlignmentOptions.TopLeft);
+        const float sx = 22, sy = 52, sw = 40; float sh = h - 168;
+        var scale = Img("Scale", m, sx, sy, sw, sh, Line, 4f).rectTransform;
+        var bandImg = Img("TargetBand", scale, 0, sh * (1 - 6f / 7f), sw, sh / 7f, new Color(Good.r, Good.g, Good.b, 0.55f), 8f);
+        var water = Img("Water", scale, 0, 0, sw, 0, Water, 4f).rectTransform;
+        water.anchorMin = water.anchorMax = water.pivot = Vector2.zero;
+        water.anchoredPosition = Vector2.zero;
+        view.depthWater = water;
+        bandImg.transform.SetAsLastSibling();
+        var peak = Img("LastPress", scale, -8, 0, sw + 16, 4, Ink, 8f).rectTransform;
+        peak.anchorMin = peak.anchorMax = Vector2.zero;
+        peak.pivot = new Vector2(0, 0.5f);
+        peak.anchoredPosition = new Vector2(-8, 0);
+        view.depthPeakMark = peak;
+        for (int cm = 0; cm <= 7; cm++)
+        {
+            bool target = cm == 5 || cm == 6;
+            Txt("Cm" + cm, m, sx + sw + 10, sy + sh * (1 - cm / 7f) - 12, 40, 24, cm.ToString(), 18, target ? semibold : regular, target ? Good : Dim, TextAlignmentOptions.MidlineLeft);
+        }
+
+        view.depthTile = new CPRDashboardView.Tile { unit = "ซม." };
+        view.depthTile.value = Txt("Value", m, 18, sy + sh + 18, w - 24, 56, "–", 46, bold, Ink, TextAlignmentOptions.BottomLeft);
+        view.depthTile.value.textWrappingMode = TextWrappingModes.NoWrap;
+        view.depthTile.status = Txt("Status", m, 18, h - 38, w - 24, 28, "", 20, semibold, Muted, TextAlignmentOptions.TopLeft);
+        view.depthTile.status.textWrappingMode = TextWrappingModes.NoWrap;
+    }
+
+    static Image Ring(Transform parent, string name, float size, Sprite sprite, Color c, float fill, float rotZ)
+    {
+        var img = Img(name, parent, 0, 0, size, size, c, 1f);
+        img.sprite = sprite; img.type = Image.Type.Filled;
+        img.fillMethod = Image.FillMethod.Radial360; img.fillOrigin = (int)Image.Origin360.Top; img.fillClockwise = true;
+        img.fillAmount = fill;
+        Center(img.rectTransform, Vector2.zero);
+        img.rectTransform.localRotation = Quaternion.Euler(0, 0, rotZ);
+        return img;
+    }
+
+    static void Center(RectTransform rt, Vector2 pos)
+    {
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = pos;
+    }
+
+    // Clockwise degrees from the top -> offset from the centre.
+    static Vector2 Polar(float r, float deg) =>
+        new Vector2(r * Mathf.Sin(deg * Mathf.Deg2Rad), r * Mathf.Cos(deg * Mathf.Deg2Rad));
+
+    // Anti-aliased ring alpha: inner = 0 gives a full disc.
+    static float Annulus(int x, int y, int size, float inner)
+    {
+        float r = size / 2f, d = Mathf.Sqrt((x + 0.5f - r) * (x + 0.5f - r) + (y + 0.5f - r) * (y + 0.5f - r));
+        return Mathf.Clamp01(r - d) * (inner <= 0 ? 1f : Mathf.Clamp01(d - inner * r));
     }
 
     static void BuildHud(RectTransform hud, CPRDashboardView view)
@@ -1050,13 +1175,13 @@ public static class CPROfficeBuilder
             if (c.name != "GrabBar") c.gameObject.SetActive(false);
         hud.sizeDelta = new Vector2(300, 320);
 
-        var bg = Img("PanelBG", hud, 0, 0, 300, 320, Panel, 2f);
+        var bg = Img("PanelBG", hud, 0, 0, 300, 320, Bezel, 1.6f);
         bg.transform.SetAsFirstSibling();
-        bg.raycastTarget = false;
+        Img("Screen", bg.transform, 6, 6, 288, 308, ScreenBg, 2f);
 
-        var gauge = Img("Gauge", hud, 24, 24, 36, 272, new Color(1, 1, 1, 0.08f), 4f);
-        var band = Img("TargetBand", gauge.transform, 0, 272 * (1 - 6f / 7f), 36, 272 / 7f, new Color(Good.r, Good.g, Good.b, 0.4f), 4f);
-        var fill = Img("Fill", gauge.transform, 0, 0, 36, 0, new Color(Ink.r, Ink.g, Ink.b, 0.85f), 4f);
+        var gauge = Img("Gauge", hud, 24, 24, 36, 272, Line, 4f); // same 0-7 cm marker as the dashboard
+        var band = Img("TargetBand", gauge.transform, 0, 272 * (1 - 6f / 7f), 36, 272 / 7f, new Color(Good.r, Good.g, Good.b, 0.55f), 4f);
+        var fill = Img("Fill", gauge.transform, 0, 0, 36, 0, Water, 4f);
         var frt = fill.rectTransform;
         frt.anchorMin = frt.anchorMax = new Vector2(0, 0);
         frt.pivot = new Vector2(0, 0);
@@ -1065,14 +1190,14 @@ public static class CPROfficeBuilder
         view.hudGaugeFill = frt;
 
         var depth = Rect("Depth", hud, 84, 24, 196, 130);
-        Txt("Label", depth, 0, 0, 196, 24, "ความลึก", 16, regular, Muted, TextAlignmentOptions.TopLeft);
-        view.hudDepthValue = Txt("Value", depth, 0, 22, 196, 64, "–", 52, bold, Ink, TextAlignmentOptions.BottomLeft);
-        view.hudDepthStatus = Txt("Status", depth, 0, 90, 196, 26, "", 16, semibold, Good, TextAlignmentOptions.TopLeft);
+        Txt("Label", depth, 0, 0, 196, 28, "ความลึก", 20, regular, Muted, TextAlignmentOptions.TopLeft);
+        view.hudDepthValue = Txt("Value", depth, 0, 28, 196, 64, "–", 54, bold, Ink, TextAlignmentOptions.BottomLeft);
+        view.hudDepthStatus = Txt("Status", depth, 0, 96, 196, 28, "", 20, semibold, Good, TextAlignmentOptions.TopLeft);
 
         var rate = Rect("Rate", hud, 84, 166, 196, 130);
-        Txt("Label", rate, 0, 0, 196, 24, "จังหวะ", 16, regular, Muted, TextAlignmentOptions.TopLeft);
-        view.hudRateValue = Txt("Value", rate, 0, 22, 196, 64, "–", 52, bold, Ink, TextAlignmentOptions.BottomLeft);
-        view.hudRateStatus = Txt("Status", rate, 0, 90, 196, 26, "", 16, semibold, Good, TextAlignmentOptions.TopLeft);
+        Txt("Label", rate, 0, 0, 196, 28, "จังหวะ", 20, regular, Muted, TextAlignmentOptions.TopLeft);
+        view.hudRateValue = Txt("Value", rate, 0, 28, 196, 64, "–", 54, bold, Ink, TextAlignmentOptions.BottomLeft);
+        view.hudRateStatus = Txt("Status", rate, 0, 96, 196, 28, "", 20, semibold, Good, TextAlignmentOptions.TopLeft);
     }
 
     // ------------------------------------------------------------------ UI helpers (top-left coordinates, like the mockup)
@@ -1122,7 +1247,7 @@ public static class CPROfficeBuilder
         var rt = Rect(name, parent, x, y, w, h);
         rt.gameObject.AddComponent<CanvasRenderer>();
         var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
-        t.text = text;
+        t.text = ThaiLineBreaker.Insert(text);
         t.alignment = align;
         t.textWrappingMode = TextWrappingModes.Normal;
         t.overflowMode = TextOverflowModes.Overflow;
@@ -1157,6 +1282,62 @@ public static class CPROfficeBuilder
             if (!list.Contains(v)) list.Add(v);
         }
         prop.SetValue(t, list);
+    }
+
+    // White texture with the given alpha per pixel, saved once under CPROffice and imported as a sprite.
+    static Sprite GenSprite(string name, int size, int border, bool repeat, System.Func<int, int, float> alpha)
+    {
+        string path = GenDir + "/" + name + ".png";
+        // Generated once: after editing a generator below, delete its PNG so it is redrawn.
+        if (!File.Exists(path))
+        {
+            Directory.CreateDirectory(GenDir);
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                    tex.SetPixel(x, y, new Color(1, 1, 1, alpha(x, y)));
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path);
+            var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+            imp.textureType = TextureImporterType.Sprite;
+            imp.spriteImportMode = SpriteImportMode.Single;
+            imp.spriteBorder = Vector4.one * border;
+            imp.wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            imp.alphaIsTransparency = true;
+            imp.SaveAndReimport();
+        }
+        // Mipmaps: thin grout and rim lines shimmer on a wall screen 2 m away without them.
+        var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+        if (importer != null && !importer.mipmapEnabled) { importer.mipmapEnabled = true; importer.SaveAndReimport(); }
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+    }
+
+    static Sprite SolidSprite() => GenSprite("Solid", 4, 0, false, (x, y) => 1f);
+
+    // Drawn icons in the same white-on-colour style as the capture/record sprites.
+    static Sprite InfoIcon() => GenSprite("IconInfo", 64, 0, false, (x, y) =>
+    {
+        float dot = Mathf.Clamp01(6.5f - Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(32, 50)));
+        float bar = x >= 27 && x < 37 && y >= 8 && y < 39 ? 1f : 0f;
+        return Mathf.Max(dot, bar);
+    });
+
+    static Sprite CloseIcon() => GenSprite("IconClose", 64, 0, false, (x, y) =>
+    {
+        float px = x + 0.5f - 32, py = y + 0.5f - 32;
+        if (Mathf.Abs(px) > 20 || Mathf.Abs(py) > 20) return 0f;
+        float d = Mathf.Min(Mathf.Abs(px - py), Mathf.Abs(px + py)) / 1.414f;
+        return Mathf.Clamp01(4.5f - d);
+    });
+
+    static void IconChild(Transform button, string name, Sprite sprite)
+    {
+        var old = button.Find(name);
+        if (old != null) Object.DestroyImmediate(old.gameObject);
+        var img = Img(name, button, 0, 0, 26, 26, Ink, 1f);
+        img.sprite = sprite; img.type = Image.Type.Simple; img.preserveAspect = true;
+        Center(img.rectTransform, Vector2.zero);
     }
 
     static Sprite RoundedSprite()

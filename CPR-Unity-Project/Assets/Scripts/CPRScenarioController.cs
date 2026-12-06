@@ -4,6 +4,9 @@ using TMPro;
 
 public class CPRScenarioController : MonoBehaviour
 {
+    // A half-height blank line between items on the criteria page (full blank lines made the text shrink).
+    const string Gap = "<size=45%> </size>\n";
+
     [Header("Core References")]
     public CPRLogicManager cprManager;
 
@@ -57,7 +60,7 @@ public class CPRScenarioController : MonoBehaviour
     private Coroutine captureFeedbackCoroutine;
     private static readonly Color CaptureIdleIconColor = new Color(0.961f, 0.961f, 0.961f, 1f);
     private static readonly Color CaptureSuccessColor = new Color(0.29f, 0.87f, 0.50f, 1f);
-    private static readonly Color RecordIdleBgColor = new Color(0.169f, 0.169f, 0.169f, 1f);
+    private static readonly Color RecordIdleBgColor = new Color32(0x1E, 0x4A, 0x75, 0xFF); // dashboard button colour
     private static readonly Color RecordActiveBgColor = new Color(0.80f, 0.14f, 0.14f, 1f);
 
     void Start()
@@ -327,19 +330,20 @@ public class CPRScenarioController : MonoBehaviour
         {
             if (dashboardView != null)
             {
+                // Short lines on purpose: this page is read in the headset, so the text must stay large.
                 infoText.text =
-                    "<size=120%><b><color=#FFFFFF>เกณฑ์ประเมินคุณภาพการทำ CPR (มาตรฐาน AHA)</color></b></size>\n\n" +
-                    "<b><color=#FAFAFA>1. ความลึกการกด — เป้าหมาย 5.0–6.0 ซม. (น้ำหนัก 40%)</color></b>\n" +
-                    "<color=#C4CBD2>กดหน้าอกให้ลึกช่วง 5–6 ซม. ทุกครั้ง (ตื้นกว่า 5 ซม. หรือลึกเกิน 6 ซม. จะไม่ได้คะแนนความลึก)</color>\n\n" +
-                    "<b><color=#FAFAFA>2. จังหวะการกด — เป้าหมาย 100–120 ครั้ง/นาที (น้ำหนัก 40%)</color></b>\n" +
-                    "<color=#C4CBD2>รักษาจังหวะการกดให้สม่ำเสมอ ไม่ช้าหรือเร็วเกินเกณฑ์มาตรฐาน</color>\n\n" +
-                    "<b><color=#FAFAFA>3. การปล่อยคืนตัวสุด — Full Recoil (น้ำหนัก 20%)</color></b>\n" +
-                    "<color=#C4CBD2>ยกมือให้หน้าอกคืนตัวกลับสู่ระดับศูนย์ (<= 0.56 ซม.) เพื่อให้เลือดไหลกลับเข้าหัวใจเต็มที่</color>\n\n" +
-                    "<b><color=#FAFAFA>4. สัดส่วนเวลากดต่อเนื่อง — CCF เป้าหมาย 80% ขึ้นไป</color></b>\n" +
-                    "<color=#C4CBD2>สัดส่วนเวลาที่ทำการกดหน้าอกต่อเนื่องตลอดรอบฝึก 2 นาที โดยไม่หยุดชะงัก</color>\n\n" +
-                    "<b><color=#FAFAFA>5. การหยุดกดเกิน 2 วินาที & การใช้งานใน VR</color></b>\n" +
-                    "<color=#C4CBD2>หยุดกดเกิน 2 วินาที หักครั้งละ 5 คะแนน (หักครั้งเดียวต่อการหยุด 1 ครั้ง)\n" +
-                    "ใช้งานปุ่มได้ด้วยการชี้มือแล้วจีบนิ้ว หรือมองค้าง 1 วินาที • ปุ่มหัวจอมี ตั้งศูนย์ / แคปภาพ / อัดวิดีโอ</color>";
+                    "<size=130%><b>เกณฑ์การให้คะแนน</b></size>   <color=#8A949E>มาตรฐาน AHA</color>\n" + Gap +
+                    "<b>1  ความลึก</b>  <color=#3DD6A3>5–6 ซม.</color>   <color=#8A949E>น้ำหนัก 40%</color>\n" +
+                    "<color=#B8C0C8>ตื้นหรือลึกเกินช่วงนี้ ไม่ได้คะแนนข้อนี้</color>\n" + Gap +
+                    "<b>2  จังหวะ</b>  <color=#3DD6A3>100–120 ครั้ง/นาที</color>   <color=#8A949E>น้ำหนัก 40%</color>\n" +
+                    "<color=#B8C0C8>กดให้สม่ำเสมอ ไม่ช้าหรือเร็วเกินไป</color>\n" + Gap +
+                    "<b>3  ปล่อยคืนสุด</b>  <color=#3DD6A3>ทุกครั้ง</color>   <color=#8A949E>น้ำหนัก 20%</color>\n" +
+                    "<color=#B8C0C8>ยกมือให้หน้าอกคืนตัวกลับเต็มที่ก่อนกดครั้งต่อไป</color>\n" + Gap +
+                    "<b>4  กดต่อเนื่อง (CCF)</b>  <color=#3DD6A3>80% ขึ้นไป</color>\n" +
+                    "<color=#B8C0C8>สัดส่วนเวลาที่กดตลอดรอบฝึก 2 นาที</color>\n" + Gap +
+                    "<b>5  หยุดกดเกิน 2 วินาที</b>  <color=#F5B547>หัก 5 คะแนน</color>\n" +
+                    "<color=#B8C0C8>หักครั้งเดียวต่อการหยุดหนึ่งครั้ง</color>\n" + Gap +
+                    "<color=#8A949E>กดปุ่ม: มองค้าง 1 วินาที หรือชี้มือแล้วจีบนิ้ว</color>";
             }
             else
             {

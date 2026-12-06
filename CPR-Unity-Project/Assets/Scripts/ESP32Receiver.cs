@@ -30,8 +30,6 @@ public class ESP32Receiver : MonoBehaviour
 
     [Header("Network Settings")]
     public int listenPort = 8055;
-    [Tooltip("พอร์ต UDP ฝั่ง ESP32 สำหรับรับคำสั่ง 'b' ตั้ง baseline (ค่าเริ่มต้น 8055)")]
-    public int espCommandPort = 8055;
 
     [Header("Hardware Depth Calibration")]
     [Tooltip("ตัวคูณปรับสัดส่วนระยะกดจากฮาร์ดแวร์จริงให้เข้ากับสเกล 0-7 cm (1.6x ทำให้น้ำหนักกดสุด ~3.4 cm แสดงในช่วงเป้าหมาย 5.0-6.0 cm)")]
@@ -47,12 +45,13 @@ public class ESP32Receiver : MonoBehaviour
     private Thread receiveThread;
     private bool isRunning = false;
 
-    private readonly ConcurrentQueue<float> depthQueue = new ConcurrentQueue<float>();
+    // Depth plus the board's own clock (seconds): Wi-Fi delivers packets in bursts, so arrival time is not press time.
+    private readonly ConcurrentQueue<(float depth, double boardSec)> depthQueue = new ConcurrentQueue<(float, double)>();
+    private double boardToUnitySec = double.NaN, lastBoardSec = double.NaN;
     private float latestNormalizedDepth = 0f;
     private int lastExpectedPacketId = -1;
     private string rawPayloadString = "";
     private bool hasNewPacket = false;
-    private IPEndPoint lastSenderEndPoint = null;
     private readonly object lockObject = new object();
 
     private float consoleLogTimer = 0f;
@@ -138,12 +137,10 @@ public class ESP32Receiver : MonoBehaviour
                         float normalizedDepth = (pressVal / 4095f) * scale;
                         if (normalizedDepth < 0f) normalizedDepth = 0f;
                         else if (normalizedDepth > 1f) normalizedDepth = 1f;
-                        depthQueue.Enqueue(normalizedDepth);
+                        depthQueue.Enqueue((normalizedDepth, tMs / 1000.0));
 
                         lock (lockObject)
                         {
-                            lastSenderEndPoint = new IPEndPoint(remoteEndPoint.Address, espCommandPort);
-
                             if (lastExpectedPacketId != -1 && pId > lastExpectedPacketId + 1)
                             {
                                 lostPacketCount += (pId - (lastExpectedPacketId + 1));
@@ -184,14 +181,16 @@ public class ESP32Receiver : MonoBehaviour
         bool isCompressing = UpdateHudVisibilityAndResetIfNeeded();
 
         // ประมวลผลทุก packet ที่ค้างอยู่ในคิวตามลำดับ เพื่อไม่ให้ยอดคลื่น (Peak) หายเมื่อ Wi-Fi ส่งมาหลาย packet ต่อ 1 เฟรม
-        while (depthQueue.TryDequeue(out float queuedRawDepth))
+        while (depthQueue.TryDequeue(out var sample))
         {
+            float queuedRawDepth = sample.depth;
+            float sampleTime = ToUnityTime(sample.boardSec);
             float calibratedDepth = cprManager != null
                 ? cprManager.ApplyHardwareBaseline(queuedRawDepth)
                 : queuedRawDepth;
 
             if (cprManager != null)
-                cprManager.ProcessSensorSample(calibratedDepth, Time.time);
+                cprManager.ProcessSensorSample(calibratedDepth, sampleTime);
 
             if (hudGraphRenderer != null)
                 hudGraphRenderer.AddPoint(calibratedDepth);
@@ -261,18 +260,27 @@ public class ESP32Receiver : MonoBehaviour
         SyncHudBpmReadout();
     }
 
+    // Board clock -> Unity clock. The offset is the smallest (arrival - board time) seen, i.e. the least-delayed packet.
+    // It restarts only when the board clock runs backwards (reboot, or a switch to a source with an earlier clock):
+    // a late burst after a Wi-Fi stall must keep its own spacing, not snap to the arrival time.
+    private float ToUnityTime(double boardSec) => MapBoardTime(boardSec, Time.time, ref boardToUnitySec, ref lastBoardSec);
+
+    public static float MapBoardTime(double boardSec, float now, ref double offset, ref double lastBoard)
+    {
+        double o = now - boardSec;
+        if (double.IsNaN(offset) || boardSec < lastBoard || o < offset)
+            offset = o;
+        lastBoard = boardSec;
+        return (float)(boardSec + offset);
+    }
+
     /// <summary>
-    /// ส่งคำสั่ง UDP 'b' ไปยัง ESP32 เพื่อตั้ง baseline ใหม่ และรีเซ็ตค่าศูนย์ในฝั่ง Unity ทันที
+    /// ตั้งศูนย์ความลึกฝั่ง Unity ทันที (ESP32 ตั้งศูนย์เองตอนเปิดเครื่องและแก้ค่าเพี้ยนเองอยู่แล้ว)
     /// </summary>
     public void CalibrateBaseline()
     {
         float currentRawDepth;
-        IPEndPoint targetEndPoint;
-        lock (lockObject)
-        {
-            currentRawDepth = latestNormalizedDepth;
-            targetEndPoint = lastSenderEndPoint ?? new IPEndPoint(IPAddress.Broadcast, espCommandPort);
-        }
+        lock (lockObject) currentRawDepth = latestNormalizedDepth;
 
         if (cprManager != null)
             cprManager.CalibrateHardwareBaseline(currentRawDepth);
@@ -283,23 +291,7 @@ public class ESP32Receiver : MonoBehaviour
         if (hudDepthText != null)
             hudDepthText.text = "<color=#A3A3A3>ความลึก:</color> <b>0.0 ซม.</b>\n<size=80%><color=#4ADE80>(ตั้งศูนย์แล้ว)</color></size>";
 
-        if (udpClient != null)
-        {
-            try
-            {
-                byte[] cmd = Encoding.ASCII.GetBytes("b");
-                udpClient.Send(cmd, cmd.Length, targetEndPoint);
-                Debug.Log($"<color=cyan>[ESP32Receiver]</color> Sent UDP calibrate 'b' to {targetEndPoint} (local baseline synced)");
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[ESP32Receiver] Failed to send UDP calibrate 'b': {ex.Message}");
-            }
-        }
-        else
-        {
-            Debug.Log("<color=cyan>[ESP32Receiver]</color> Local baseline calibrated (UDP socket not active).");
-        }
+        Debug.Log("<color=cyan>[ESP32Receiver]</color> Local baseline calibrated.");
     }
 
     private void SyncHudBpmReadout()

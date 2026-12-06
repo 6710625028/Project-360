@@ -20,6 +20,9 @@ public class ThingsBoardBridge : MonoBehaviour
     private const string TOKEN_PLACEHOLDER = "YOUR_THINGSBOARD_DEVICE_TOKEN";
     private const string DEFAULT_THINGSBOARD_HOST = "https://eu.thingsboard.cloud";
     private const int MaxBufferedSamples = 200;
+    // ThingsBoard Cloud answers HTTP 500 to a request over 100 values (25 samples x 4 keys; measured 2026-12-06).
+    // 20 leaves headroom: a 25-sample request also failed once in play.
+    public const int MaxSamplesPerRequest = 20;
 
     [System.Serializable]
     private class ThingsBoardConfig
@@ -182,16 +185,18 @@ public class ThingsBoardBridge : MonoBehaviour
     private IEnumerator SendTelemetryRoutine()
     {
         WaitForSeconds waitTime = new WaitForSeconds(uploadInterval);
+        WaitForSeconds backOff = new WaitForSeconds(1f);
+        bool retrying = false;
 
         while (true)
         {
-            yield return waitTime;
+            // A backlog bigger than one request is sent straight away in several requests, not one per interval.
+            if (sampleBuffer.Count < MaxSamplesPerRequest) yield return waitTime;
 
             if (sampleBuffer.Count == 0) continue;
 
             // ดึงชุดข้อมูลที่มี timestamp จริงออกมาก่อนส่ง HTTP เพื่อไม่ให้การรอ round-trip ไปเซิร์ฟเวอร์ EU บังการเก็บจุดคลื่นถัดไป
-            List<TelemetrySample> batch = new List<TelemetrySample>(sampleBuffer);
-            sampleBuffer.Clear();
+            List<TelemetrySample> batch = TakeBatch(sampleBuffer, MaxSamplesPerRequest);
 
             string jsonString = BuildTelemetryBatchJson(batch);
             byte[] bodyRaw = Encoding.UTF8.GetBytes(jsonString);
@@ -210,13 +215,36 @@ public class ThingsBoardBridge : MonoBehaviour
                 if (request.result == UnityWebRequest.Result.Success)
                 {
                     Debug.Log($"[ThingsBoard] เว็บรับข้อมูลสำเร็จ! (HTTP {request.responseCode}, {batch.Count} pts)");
+                    retrying = false;
+                    continue;
+                }
+
+                // ThingsBoard Cloud's free plan answers 500 to bursts of back-to-back requests:
+                // put the batch back, wait 1 s and send it once more, so a burst does not lose data.
+                if (!retrying && (request.responseCode == 500 || request.responseCode == 429))
+                {
+                    retrying = true;
+                    sampleBuffer.InsertRange(0, batch);
+                    if (sampleBuffer.Count > MaxBufferedSamples)
+                        sampleBuffer.RemoveRange(0, sampleBuffer.Count - MaxBufferedSamples);
+                    Debug.LogWarning($"[ThingsBoard] เว็บไม่รับชั่วคราว (HTTP {request.responseCode}) — รอ 1 วินาทีแล้วส่ง {batch.Count} จุดนี้ใหม่");
                 }
                 else
                 {
+                    retrying = false;
                     Debug.LogError($"[ThingsBoard] ส่งไม่เข้า/เว็บไม่รับ! | ประเภท: {request.result} | HTTP: {request.responseCode} | สาเหตุ: {request.error} | ข้อความจากเว็บ: {request.downloadHandler.text}");
                 }
             }
+            yield return backOff;
         }
+    }
+
+    public static List<TelemetrySample> TakeBatch(List<TelemetrySample> buffer, int max)
+    {
+        int n = Mathf.Min(buffer.Count, max);
+        var batch = buffer.GetRange(0, n);
+        buffer.RemoveRange(0, n);
+        return batch;
     }
 
     public static string BuildTelemetryBatchJson(IReadOnlyList<TelemetrySample> samples)

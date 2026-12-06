@@ -60,7 +60,7 @@ public class CPRScenarioController : MonoBehaviour
     private Coroutine captureFeedbackCoroutine;
     private static readonly Color CaptureIdleIconColor = new Color(0.961f, 0.961f, 0.961f, 1f);
     private static readonly Color CaptureSuccessColor = new Color(0.29f, 0.87f, 0.50f, 1f);
-    private static readonly Color RecordIdleBgColor = new Color(0.169f, 0.169f, 0.169f, 1f);
+    private static readonly Color RecordIdleBgColor = new Color32(0x1E, 0x4A, 0x75, 0xFF); // dashboard button colour
     private static readonly Color RecordActiveBgColor = new Color(0.80f, 0.14f, 0.14f, 1f);
 
     void Start()

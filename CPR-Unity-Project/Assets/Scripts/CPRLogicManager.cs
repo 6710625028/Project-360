@@ -3,8 +3,9 @@ using UnityEngine;
 
 /// <summary>
 /// CPR Logic, International Metrics & Assessment Engine
-/// Tracks: Peak/Recoil, BPM, 2-Minute Cycle Timer, CCF (Chest Compression Fraction),
-/// Pause Penalties, and Percentage-based Performance Summary.
+/// Combines AHA-aligned scoring audit fixes (0 initial score, continuous-compression CCF,
+/// single-deduction pause tracking, deterministic Tick() for unit tests) with hardware baseline
+/// calibration and practice graph timing for VR HUDs.
 /// </summary>
 public class CPRLogicManager : MonoBehaviour
 {
@@ -13,12 +14,11 @@ public class CPRLogicManager : MonoBehaviour
     // ---------------------------------------------------------------
     public enum ScenarioState
     {
-        FindScene,         // 1. พบเหตุ
-        CheckBreathing,    // 2. ตรวจการหายใจ
-        Call1669,          // 3. เรียก 1669
-        HandTrackingSetup, // 4. แจ้งปิด Controller PICO 4 เพื่อใช้งาน Hand Tracking
-        Compressions,      // 5. เริ่มกดหน้าอก (ทดสอบและคิดคะแนน)
-        Summary            // 6. สรุปคะแนน
+        FindScene,        // 1. พบเหตุ
+        CheckBreathing,   // 2. ตรวจการหายใจ
+        Call1669,         // 3. โทร 1669
+        Compressions,     // 4. กดหน้าอก
+        Summary           // 5. สรุปผล
     }
 
     [Header("State")]
@@ -36,23 +36,24 @@ public class CPRLogicManager : MonoBehaviour
     public float PracticeElapsedTime { get; private set; } = 0f;
     public float ActiveGraphElapsedTime => (currentState == ScenarioState.Compressions) ? TotalSessionTime : PracticeElapsedTime;
 
-    // CCF: Chest Compression Fraction (% of time compressions are actively performed)
-    public float CurrentCCF => (TotalSessionTime > 0.1f) 
-        ? Mathf.Clamp((ActiveCompressionTime / TotalSessionTime) * 100f, 0f, 100f) 
+    // CCF: Chest Compression Fraction (% of time actively compressing without pauses >= pauseThresholdSeconds)
+    public float CurrentCCF => (TotalSessionTime > 0.1f)
+        ? Mathf.Clamp((ActiveCompressionTime / TotalSessionTime) * 100f, 0f, 100f)
         : 0f;
 
     // ---------------------------------------------------------------
     // COMPRESSION DETECTION (Peak & Recoil)
     // ---------------------------------------------------------------
     [Header("Compression Detection")]
-    public float peakThreshold = 0.12f;
+    public float peakThreshold = 0.15f;   // ~1 cm: anything deeper counts as a press (shallow presses score as bad depth)
     public float recoilThreshold = 0.08f;
 
     private float baseline = 0f;
     private float rawBaseline = 0f;
     private float lastRawNormalizedDepth = 0f;
+    private float currentPeakDepth = 0f;
     private float currentSampleDepth = 0f;
-    private float lastSampleTimestamp = 0f;
+    private bool practiceHasStarted = false;
 
     public float HardwareBaseline => rawBaseline;
 
@@ -60,7 +61,6 @@ public class CPRLogicManager : MonoBehaviour
     {
         float clamped = Mathf.Clamp01(rawNormalized);
         lastRawNormalizedDepth = clamped;
-        // หากบอร์ด ESP32 รีเซ็ต baseline บนตัวมันเองจนค่าที่ส่งกลับมาต่ำกว่าค่าชดเชยเดิม ให้ปรับลงตามอัตโนมัติ
         if (clamped < rawBaseline)
             rawBaseline = clamped;
         return Mathf.Clamp01(clamped - rawBaseline);
@@ -81,42 +81,21 @@ public class CPRLogicManager : MonoBehaviour
     public float pauseThresholdSeconds = 2f;
     public float pausePenalty = 5f;
 
+    private readonly List<float> compressionTimestamps = new List<float>();
+    private float lastCompressionTime = -999f;
+    private bool pauseOpen = false;
     public float CurrentBpm { get; private set; } = 0f;
 
-    // สถานะย่อยของวงรอบการกด: พัก (Idle) -> กำลังกดลง (Pressing) -> กำลังผ่อนมือขึ้น (Releasing)
-    private enum CompressionCyclePhase { Idle, Pressing, Releasing }
-
-    private sealed class StrokeTracker
-    {
-        public CompressionCyclePhase phase = CompressionCyclePhase.Idle;
-        public float peakDepth = 0f;
-        public float lowestRecoilDepth = 999f;
-        public float strokeStartTime = -999f;
-        public float lastCompressionTime = -999f;
-        public bool appliedProvisionalShallowPenalty = false;
-        public readonly List<float> compressionTimestamps = new List<float>();
-
-        public void Reset()
-        {
-            phase = CompressionCyclePhase.Idle;
-            peakDepth = 0f;
-            lowestRecoilDepth = 999f;
-            strokeStartTime = -999f;
-            lastCompressionTime = -999f;
-            appliedProvisionalShallowPenalty = false;
-            compressionTimestamps.Clear();
-        }
-    }
-
-    private readonly StrokeTracker testTracker = new StrokeTracker();
-    private readonly StrokeTracker practiceTracker = new StrokeTracker();
-    private bool practiceHasStarted = false;
+    // Read-only views for dashboard UI (normalized 0..1, 1 = 7 cm)
+    public float CurrentDepth => currentSampleDepth;
+    public float LastPeakDepth { get; private set; } = 0f;
+    public float LastCompressionTime => lastCompressionTime;
 
     // ---------------------------------------------------------------
     // SCORING & METRICS (Standard 5.0 - 6.0 cm)
     // ---------------------------------------------------------------
     [Header("Scoring")]
-    public float score = 100f;
+    public float score = 0f;
     private int totalCompressions = 0;
     private int goodDepthCompressions = 0;
     private int tooShallowCompressions = 0;
@@ -128,17 +107,15 @@ public class CPRLogicManager : MonoBehaviour
     private float measuredBpmSum = 0f;
     private int measuredBpmCount = 0;
 
-    public float goodDepthMin = 0.71f; // 5.0 cm / 7.0 cm
-    public float goodDepthMax = 0.86f; // 6.0 cm / 7.0 cm
-
+    public float goodDepthMin = 5f / 7f; // 5.0 cm / 7.0 cm
+    public float goodDepthMax = 6f / 7f; // 6.0 cm / 7.0 cm
 
     [Header("ThingsBoard IoT Sync")]
     public bool enableThingsBoard = true;
-    private float tbTimer = 0f;
     private float lastTbSampleTime = -1f;
-    private const float TB_SEND_RATE = 0.03f;       // เก็บ sample คลื่นทุก ~30 ms (~33 Hz) ให้ละเอียดตรงกับกราฟ Unity
-    private const float TB_IDLE_SYNC_RATE = 0.25f; // ส่งค่าคงตัว/pause ต่อเนื่องทุก 0.25 วินาทีเมื่อหยุดกด
-
+    private float tbTimer = 0f;
+    private const float TB_SEND_RATE = 0.03f;
+    private const float TB_IDLE_SYNC_RATE = 0.25f;
 
     // ---------------------------------------------------------------
     // EVENTS
@@ -153,152 +130,114 @@ public class CPRLogicManager : MonoBehaviour
     {
         if (currentState == ScenarioState.Compressions)
         {
-            UpdateCycleTimers();
-            CheckForTestPause();
-            SyncToThingsBoard();
+            Tick(Time.time, Time.deltaTime);
         }
-        else
+        else if (practiceHasStarted)
         {
-            if (practiceHasStarted)
-                PracticeElapsedTime += Time.deltaTime;
-
-            CheckForPracticePause();
+            PracticeElapsedTime += Time.deltaTime;
         }
     }
 
-    private void UpdateCycleTimers()
+    /// <summary>One frame of Compressions step: timers, CCF, pause check, ThingsBoard. Separate from Update so tests drive time deterministically.</summary>
+    public void Tick(float now, float deltaTime)
     {
-        TotalSessionTime += Time.deltaTime;
+        TotalSessionTime += deltaTime;
         TimeRemaining = Mathf.Max(0f, cprCycleDuration - TotalSessionTime);
 
-        // If sensor is depressed beyond recoil threshold, count as active compression time
-        if (currentSampleDepth > recoilThreshold || testTracker.phase != CompressionCyclePhase.Idle)
-        {
-            ActiveCompressionTime += Time.deltaTime;
-        }
+        // CCF: every moment that is not a pause, so a silent sensor mid-press stops counting
+        bool compressing = lastCompressionTime > 0f && (now - lastCompressionTime) < pauseThresholdSeconds;
+        if (compressing)
+            ActiveCompressionTime += deltaTime;
 
-        // Auto-advance to Summary when the 2-minute cycle completes
+        CheckForPause(now);
+        SyncToThingsBoard(now, deltaTime);
+
         if (TimeRemaining <= 0f)
-        {
             AdvanceState();
-        }
     }
+
+    private enum CompressionCyclePhase { Idle, Pressing, Releasing }
+    private CompressionCyclePhase cyclePhase = CompressionCyclePhase.Idle;
+    private float lowestRecoilDepth = 999f;
 
     public void ProcessSensorSample(float normalizedPressure, float timestamp)
     {
-        bool isTestPhase = currentState == ScenarioState.Compressions;
-        if (!isTestPhase && !practiceHasStarted)
-            practiceHasStarted = true;
+        currentSampleDepth = normalizedPressure; // 3D chest & live gauge still react on every step
+        if (currentState != ScenarioState.Compressions)
+        {
+            if (!practiceHasStarted && normalizedPressure > 0.02f)
+                practiceHasStarted = true;
+            return;
+        }
 
-        StrokeTracker tracker = isTestPhase ? testTracker : practiceTracker;
-        ProcessStrokeSample(tracker, normalizedPressure, timestamp, isTestPhase);
-    }
-
-    private void ProcessStrokeSample(StrokeTracker tracker, float normalizedPressure, float timestamp, bool countTowardScore)
-    {
-        currentSampleDepth = normalizedPressure;
-        lastSampleTimestamp = timestamp;
         float delta = normalizedPressure - baseline;
 
-        if (countTowardScore && (lastTbSampleTime < 0f || (timestamp - lastTbSampleTime) >= TB_SEND_RATE))
+        if (lastTbSampleTime < 0f || (timestamp - lastTbSampleTime) >= TB_SEND_RATE)
         {
             PushCurrentMetricsToThingsBoard(timestamp);
         }
 
-        switch (tracker.phase)
+        switch (cyclePhase)
         {
             case CompressionCyclePhase.Idle:
-                // ตรวจจับทันทีเมื่อกราฟเริ่มยกตัวข้ามระดับ baseline + threshold
                 if (delta >= peakThreshold)
                 {
-                    StartPressingStroke(tracker, delta, timestamp, countTowardScore);
+                    cyclePhase = CompressionCyclePhase.Pressing;
+                    currentPeakDepth = delta;
                 }
                 break;
 
             case CompressionCyclePhase.Pressing:
-                // ติดตามหาจุดกดที่ลึกที่สุด (Peak) และอัปเดตคะแนน/BPM โดยไม่กระตุกระหว่างไต่ขึ้นเกณฑ์ปกติ
-                if (delta > tracker.peakDepth)
+                if (delta > currentPeakDepth)
                 {
-                    tracker.peakDepth = delta;
-                    if (countTowardScore && tracker.peakDepth >= goodDepthMin)
-                    {
-                        UpdateLiveScorePreview();
-                    }
+                    currentPeakDepth = delta;
                 }
-                // เมื่อความลึกเริ่มลดลงจากจุดยอดเกิน 0.04 (เริ่มเข้าสู่ช่วงผ่อนมือ/คืนตัว)
-                else if (delta < tracker.peakDepth - 0.04f)
+                else if (delta < currentPeakDepth - 0.04f)
                 {
-                    tracker.phase = CompressionCyclePhase.Releasing;
-                    tracker.lowestRecoilDepth = delta;
-                    if (countTowardScore && tracker.peakDepth < goodDepthMin && !tracker.appliedProvisionalShallowPenalty)
-                    {
-                        tracker.appliedProvisionalShallowPenalty = true;
-                        UpdateLiveScorePreview();
-                    }
-                }
-                else if (countTowardScore
-                         && tracker.peakDepth < goodDepthMin
-                         && !tracker.appliedProvisionalShallowPenalty
-                         && (timestamp - tracker.strokeStartTime) >= 0.25f)
-                {
-                    // ถ้ากดค้างอยู่ระดับตื้นเกินจังหวะไต่ขึ้นปกติ ให้อัปเดตคะแนนตื้นทันที
-                    tracker.appliedProvisionalShallowPenalty = true;
-                    UpdateLiveScorePreview();
+                    cyclePhase = CompressionCyclePhase.Releasing;
+                    lowestRecoilDepth = delta;
                 }
                 break;
 
             case CompressionCyclePhase.Releasing:
-                // ติดตามหาจุดที่ผ่อนมือคืนตัวขึ้นมาได้ต่ำที่สุด
-                if (delta < tracker.lowestRecoilDepth)
+                if (delta < lowestRecoilDepth)
                 {
-                    tracker.lowestRecoilDepth = delta;
+                    lowestRecoilDepth = delta;
                 }
 
-                // กรณีที่ 1: ปล่อยมือคืนตัวสุดตามเกณฑ์ (Full Recoil สมบูรณ์)
+                // Case 1: Full recoil back to baseline
                 if (delta <= recoilThreshold)
                 {
-                    CompleteStroke(tracker, tracker.peakDepth, tracker.strokeStartTime, timestamp, fullRecoil: true, countTowardScore: countTowardScore);
-                    tracker.phase = CompressionCyclePhase.Idle;
-                    tracker.peakDepth = 0f;
+                    fullRecoilCount++;
+                    RegisterCompression(currentPeakDepth, timestamp);
+                    cyclePhase = CompressionCyclePhase.Idle;
+                    currentPeakDepth = 0f;
                 }
-                // กรณีที่ 2: คืนตัวไม่สุดแล้วออกแรงกดซ้ำ (Rebound >= 0.05) อัปเดตต่อเนื่องทันที
-                else if (delta - tracker.lowestRecoilDepth > 0.05f && tracker.peakDepth >= peakThreshold)
+                // Case 2: Leaning / incomplete recoil then pressing again
+                else if (delta - lowestRecoilDepth > 0.10f && currentPeakDepth >= peakThreshold)
                 {
-                    CompleteStroke(tracker, tracker.peakDepth, tracker.strokeStartTime, timestamp, fullRecoil: false, countTowardScore: countTowardScore);
-                    StartPressingStroke(tracker, delta, timestamp, countTowardScore);
+                    RegisterCompression(currentPeakDepth, timestamp);
+                    cyclePhase = CompressionCyclePhase.Pressing;
+                    currentPeakDepth = delta;
                 }
                 break;
         }
     }
 
-    private void StartPressingStroke(StrokeTracker tracker, float delta, float timestamp, bool countTowardScore)
+    private void RegisterCompression(float depth, float timestamp)
     {
-        tracker.phase = CompressionCyclePhase.Pressing;
-        tracker.peakDepth = delta;
-        tracker.strokeStartTime = timestamp;
-        tracker.appliedProvisionalShallowPenalty = false;
-        UpdateLiveBpmPreview(tracker, timestamp);
-        if (countTowardScore && delta >= goodDepthMin)
-        {
-            UpdateLiveScorePreview();
-        }
-    }
-
-    private void CompleteStroke(StrokeTracker tracker, float depth, float strokeTimestamp, float releaseTimestamp, bool fullRecoil, bool countTowardScore)
-    {
-        tracker.compressionTimestamps.Add(strokeTimestamp);
-        tracker.lastCompressionTime = releaseTimestamp;
-
-        if (tracker.compressionTimestamps.Count > 6)
-            tracker.compressionTimestamps.RemoveAt(0);
-
-        CurrentBpm = CalculateBpmFromTimestamps(tracker.compressionTimestamps);
-        if (!countTowardScore) return;
-
         totalCompressions++;
-        if (fullRecoil) fullRecoilCount++;
+        LastPeakDepth = depth;
+        compressionTimestamps.Add(timestamp);
+        lastCompressionTime = timestamp;
+        pauseOpen = false;
 
-        if (CurrentBpm > 0f)
+        if (compressionTimestamps.Count > 6)
+            compressionTimestamps.RemoveAt(0);
+
+        UpdateBpm();
+
+        if (compressionTimestamps.Count >= 2 && CurrentBpm > 0f)
         {
             measuredBpmSum += CurrentBpm;
             measuredBpmCount++;
@@ -310,66 +249,39 @@ public class CPRLogicManager : MonoBehaviour
         else if (depth < goodDepthMin) tooShallowCompressions++;
         else tooDeepCompressions++;
 
-        bool goodRate = (tracker.compressionTimestamps.Count < 2) || (CurrentBpm >= targetBpmMin && CurrentBpm <= targetBpmMax);
+        bool goodRate = (totalCompressions == 1) || (CurrentBpm >= targetBpmMin && CurrentBpm <= targetBpmMax);
         if (goodRate) goodRateCompressions++;
 
         OnCompressionDetected?.Invoke(totalCompressions);
         RecalculateScore();
     }
 
-    private void UpdateLiveBpmPreview(StrokeTracker tracker, float activeTimestamp)
+    private void UpdateBpm()
     {
-        if (tracker.compressionTimestamps.Count < 1)
+        if (compressionTimestamps.Count < 2)
         {
-            CurrentBpm = 0f;
+            CurrentBpm = 110f;
             return;
         }
 
-        // คำนวณจังหวะจากรอบก่อนหน้า + รอบที่กำลังกดขึ้นอยู่ตอนนี้แบบทันที
-        int startIdx = tracker.compressionTimestamps.Count >= 6 ? 1 : 0;
-        float first = tracker.compressionTimestamps[startIdx];
-        int intervals = tracker.compressionTimestamps.Count - startIdx;
-        float span = activeTimestamp - first;
-        if (span <= 0f || intervals <= 0) return;
+        float span = compressionTimestamps[compressionTimestamps.Count - 1] - compressionTimestamps[0];
+        int intervals = compressionTimestamps.Count - 1;
+        if (span <= 0f) return;
 
-        CurrentBpm = 60f / (span / intervals);
+        float avgIntervalSeconds = span / intervals;
+        CurrentBpm = 60f / avgIntervalSeconds;
     }
 
-    private static float CalculateBpmFromTimestamps(List<float> timestamps)
+    private void CheckForPause(float now)
     {
-        if (timestamps.Count < 2) return 0f;
+        float sinceLast = now - lastCompressionTime;
+        if (pauseOpen || lastCompressionTime <= 0f || sinceLast < pauseThresholdSeconds) return;
 
-        float span = timestamps[timestamps.Count - 1] - timestamps[0];
-        int intervals = timestamps.Count - 1;
-        if (span <= 0f) return 0f;
-
-        return 60f / (span / intervals);
-    }
-
-    private void CheckForTestPause()
-    {
-        float sinceLast = Time.time - testTracker.lastCompressionTime;
-        if (testTracker.lastCompressionTime > 0 && sinceLast >= pauseThresholdSeconds)
-        {
-            pauseCount++;
-            score = Mathf.Max(0f, score - pausePenalty);
-            testTracker.compressionTimestamps.Clear();
-            OnPauseDetected?.Invoke(sinceLast);
-            OnScoreUpdated?.Invoke(score);
-
-            testTracker.lastCompressionTime = Time.time;
-        }
-    }
-
-    private void CheckForPracticePause()
-    {
-        float sinceLast = Time.time - practiceTracker.lastCompressionTime;
-        if (practiceTracker.lastCompressionTime > 0 && sinceLast >= pauseThresholdSeconds)
-        {
-            practiceTracker.compressionTimestamps.Clear();
-            practiceTracker.lastCompressionTime = -999f;
-            CurrentBpm = 0f;
-        }
+        pauseOpen = true;
+        pauseCount++;
+        score = Mathf.Max(0f, score - pausePenalty);
+        OnPauseDetected?.Invoke(sinceLast);
+        OnScoreUpdated?.Invoke(score);
     }
 
     private void RecalculateScore()
@@ -380,25 +292,8 @@ public class CPRLogicManager : MonoBehaviour
         float rateRatio = (float)goodRateCompressions / totalCompressions;
         float recoilRatio = (float)fullRecoilCount / totalCompressions;
 
-        // AHA-aligned score weighting: Depth 40%, Rate 40%, Recoil 20%
+        // AHA-aligned weighting: Depth 40%, Rate 40%, Recoil 20%
         float qualityScore = ((depthRatio * 0.4f) + (rateRatio * 0.4f) + (recoilRatio * 0.2f)) * 100f;
-        score = Mathf.Clamp(qualityScore - (pauseCount * pausePenalty), 0f, 100f);
-
-        OnScoreUpdated?.Invoke(score);
-    }
-
-    private void UpdateLiveScorePreview()
-    {
-        int provisionalTotal = totalCompressions + 1;
-        bool activeGoodDepth = testTracker.peakDepth >= goodDepthMin && testTracker.peakDepth <= goodDepthMax;
-        bool activeGoodRate = (CurrentBpm <= 0f) || (CurrentBpm >= targetBpmMin && CurrentBpm <= targetBpmMax);
-        float provisionalRecoilRatio = totalCompressions == 0
-            ? 1f
-            : (float)(fullRecoilCount + 1) / provisionalTotal;
-
-        float depthRatio = (float)(goodDepthCompressions + (activeGoodDepth ? 1 : 0)) / provisionalTotal;
-        float rateRatio = (float)(goodRateCompressions + (activeGoodRate ? 1 : 0)) / provisionalTotal;
-        float qualityScore = ((depthRatio * 0.4f) + (rateRatio * 0.4f) + (provisionalRecoilRatio * 0.2f)) * 100f;
         score = Mathf.Clamp(qualityScore - (pauseCount * pausePenalty), 0f, 100f);
 
         OnScoreUpdated?.Invoke(score);
@@ -409,22 +304,15 @@ public class CPRLogicManager : MonoBehaviour
         if (currentState == ScenarioState.Summary) return;
 
         bool leavingCompressions = currentState == ScenarioState.Compressions;
-        if (leavingCompressions && testTracker.phase != CompressionCyclePhase.Idle && testTracker.peakDepth >= peakThreshold)
-        {
-            bool fullRecoil = (currentSampleDepth - baseline) <= recoilThreshold;
-            CompleteStroke(testTracker, testTracker.peakDepth, testTracker.strokeStartTime, lastSampleTimestamp, fullRecoil: fullRecoil, countTowardScore: true);
-            testTracker.phase = CompressionCyclePhase.Idle;
-            testTracker.peakDepth = 0f;
-        }
-
         currentState++;
+
         if (currentState == ScenarioState.Compressions)
         {
             ResetCompressionStats();
         }
-        else if (leavingCompressions)
+        else if (leavingCompressions && currentState == ScenarioState.Summary)
         {
-            if (currentState == ScenarioState.Summary && enableThingsBoard && ThingsBoardBridge.Instance != null)
+            if (enableThingsBoard && ThingsBoardBridge.Instance != null)
             {
                 ThingsBoardBridge.Instance.UpdateCPRMetrics(
                     0f,
@@ -433,21 +321,9 @@ public class CPRLogicManager : MonoBehaviour
                     Mathf.Round(CurrentCCF * 10f) / 10f
                 );
             }
-            ResetPracticeState();
         }
-        OnStateChanged?.Invoke(currentState);
-    }
 
-    private void ResetPracticeState()
-    {
-        practiceTracker.Reset();
-        PracticeElapsedTime = 0f;
-        practiceHasStarted = false;
-        CurrentBpm = 0f;
-        currentSampleDepth = 0f;
-        lastSampleTimestamp = 0f;
-        lastTbSampleTime = -1f;
-        tbTimer = 0f;
+        OnStateChanged?.Invoke(currentState);
     }
 
     public void ResetCompressionStats()
@@ -462,13 +338,26 @@ public class CPRLogicManager : MonoBehaviour
         totalDepthCmSum = 0f;
         measuredBpmSum = 0f;
         measuredBpmCount = 0;
+
         TotalSessionTime = 0f;
         ActiveCompressionTime = 0f;
+        PracticeElapsedTime = 0f;
+        practiceHasStarted = false;
         TimeRemaining = cprCycleDuration;
-        score = 100f;
 
-        testTracker.Reset();
-        ResetPracticeState();
+        compressionTimestamps.Clear();
+        lastCompressionTime = -999f;
+        CurrentBpm = 0f;
+        LastPeakDepth = 0f;
+        score = 0f;
+        pauseOpen = false;
+        currentPeakDepth = 0f;
+        currentSampleDepth = 0f;
+        lastTbSampleTime = -1f;
+        tbTimer = 0f;
+
+        cyclePhase = CompressionCyclePhase.Idle;
+        lowestRecoilDepth = 999f;
 
         if (ThingsBoardBridge.Instance != null)
             ThingsBoardBridge.Instance.ResetMetrics();
@@ -525,15 +414,14 @@ public class CPRLogicManager : MonoBehaviour
         public float finalScore;
     }
 
-
-    private void SyncToThingsBoard()
+    private void SyncToThingsBoard(float now, float deltaTime)
     {
         if (!enableThingsBoard || ThingsBoardBridge.Instance == null) return;
 
-        tbTimer += Time.deltaTime;
+        tbTimer += deltaTime;
         if (tbTimer >= TB_IDLE_SYNC_RATE)
         {
-            PushCurrentMetricsToThingsBoard(Time.time);
+            PushCurrentMetricsToThingsBoard(now);
         }
     }
 
@@ -544,37 +432,11 @@ public class CPRLogicManager : MonoBehaviour
         lastTbSampleTime = sampleTimestamp;
         tbTimer = 0f;
 
-        // แปลง normalized (0-1) เป็นความลึกจริง (0-7 cm) ตามสเกลหน้าจอ
-        float depthCm = currentSampleDepth * 7.0f;
-
         ThingsBoardBridge.Instance.UpdateCPRMetrics(
-            depthCm,
+            currentSampleDepth * 7.0f,
             Mathf.RoundToInt(CurrentBpm),
             Mathf.RoundToInt(score),
             Mathf.Round(CurrentCCF * 10f) / 10f
         );
-    } 
-/*
-    // ---------------------------------------------------------------
-    // MOCK DATA TESTING
-    // ---------------------------------------------------------------
-    [Header("Mock Data Testing")]
-    public bool useMockData = false;
-    public float mockTargetBpm = 110f;
-    [Range(0f, 1f)] public float mockPeakDepth = 0.785f; // 5.5 cm / 7.0 cm
-
-    private float mockCycleTimer = 0f;
-    private float mockCycleDuration => 60f / Mathf.Max(1f, mockTargetBpm);
-
-    void LateUpdate()
-    {
-        if (!useMockData || currentState != ScenarioState.Compressions) return;
-
-        mockCycleTimer += Time.deltaTime;
-        float phase = (mockCycleTimer % mockCycleDuration) / mockCycleDuration;
-        float simulatedValue = Mathf.Sin(phase * Mathf.PI) * mockPeakDepth;
-        ProcessSensorSample(simulatedValue, Time.time);
     }
-    */
-
-} 
+}

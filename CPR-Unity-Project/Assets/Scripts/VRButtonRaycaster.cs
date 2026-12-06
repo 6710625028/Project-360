@@ -16,6 +16,7 @@ public static class VRButtonRaycaster
     /// </summary>
     public static int SetupButtonColliders(Transform ignoredRoot)
     {
+        Canvas.ForceUpdateCanvases();
         Button[] allButtons = Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         int addedCount = 0;
 

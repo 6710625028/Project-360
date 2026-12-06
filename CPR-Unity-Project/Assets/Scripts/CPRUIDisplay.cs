@@ -68,7 +68,7 @@ public class CPRUIDisplay : MonoBehaviour
             ccfText.gameObject.SetActive(showInCompressions);
             if (showInCompressions)
             {
-                string ccfColor = cprManager.CurrentCCF >= 60f ? "#4ADE80" : "#FAFAFA";
+                string ccfColor = cprManager.CurrentCCF >= 80f ? "#4ADE80" : "#FAFAFA";
                 ccfText.text = $"<color=#A3A3A3>CCF:</color>  <b><color={ccfColor}>{cprManager.CurrentCCF:F0}%</color></b>";
             }
         }
@@ -96,9 +96,9 @@ public class CPRUIDisplay : MonoBehaviour
     public static string FormatBpmLabel(float bpm, float targetMin = 100f, float targetMax = 120f, bool wideSpacing = true)
     {
         string gap = wideSpacing ? "  " : " ";
-        if (bpm <= 0f) return $"<color=#A3A3A3>BPM:</color>{gap}--";
+        if (bpm <= 0f) return $"<color=#A3A3A3>จังหวะ:</color>{gap}--";
         string color = (bpm >= targetMin && bpm <= targetMax) ? "#4ADE80" : "#FACC15";
-        return $"<color=#A3A3A3>BPM:</color>{gap}<b><color={color}>{bpm:F0}</color></b>";
+        return $"<color=#A3A3A3>จังหวะ:</color>{gap}<b><color={color}>{bpm:F0}</color></b> <size=78%><color=#A3A3A3>/นาที</color></size>";
     }
 
     public static string FormatDepthLabel(float normalizedDepth, float maxDepthCm = 7.0f, bool multiline = false)
@@ -107,15 +107,15 @@ public class CPRUIDisplay : MonoBehaviour
         float depthCm = clamped * maxDepthCm;
         (string status, string color) = GetDepthStatus(clamped, depthCm);
         return multiline
-            ? $"<color=#A3A3A3>Depth:</color> <b>{depthCm:F1} cm</b>\n<size=80%><color={color}>{status}</color></size>"
-            : $"<color=#A3A3A3>Depth:</color>  <b>{depthCm:F1} cm</b>  <size=82%><color={color}>{status}</color></size>";
+            ? $"<color=#A3A3A3>ความลึก:</color> <b>{depthCm:F1} ซม.</b>\n<size=80%><color={color}>{status}</color></size>"
+            : $"<color=#A3A3A3>ความลึก:</color>  <b>{depthCm:F1} ซม.</b>  <size=82%><color={color}>{status}</color></size>";
     }
 
     private static (string status, string color) GetDepthStatus(float normalizedDepth, float depthCm)
     {
-        if (normalizedDepth < 0.08f) return ("(Released)", "#A3A3A3");
-        if (depthCm < 5.0f) return ("(Too Shallow)", "#FACC15");
-        if (depthCm <= 6.0f) return ("(Good Depth)", "#4ADE80");
-        return ("(Too Deep)", "#F87171");
+        if (normalizedDepth < 0.08f) return ("(ปล่อยมือ)", "#A3A3A3");
+        if (depthCm < 5.0f) return ("(ตื้นไป)", "#FACC15");
+        if (depthCm <= 6.0f) return ("(พอดี)", "#4ADE80");
+        return ("(ลึกไป)", "#F87171");
     }
 }

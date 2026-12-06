@@ -13,7 +13,7 @@ namespace CPR.Editor
     [InitializeOnLoad]
     public static class DefaultSceneLoader
     {
-        private const string DefaultScenePath = "Assets/Scenes/SampleScene.unity";
+        private const string DefaultScenePath = "Assets/Scenes/CPR_Office.unity";
         private const string SessionKey = "CPR_AI.CheckedDefaultSceneOnStartup";
         private const double MaxWaitSeconds = 30.0;
 

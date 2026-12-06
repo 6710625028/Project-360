@@ -51,6 +51,8 @@ public class CPRScenarioController : MonoBehaviour
     public Sprite recordIdleSprite;
     public Sprite recordActiveSprite;
 
+    private CPRDashboardView dashboardView;
+    private string defaultCalibrateLabel = "Calibrate";
     private Coroutine calibrateFeedbackCoroutine;
     private Coroutine captureFeedbackCoroutine;
     private static readonly Color CaptureIdleIconColor = new Color(0.961f, 0.961f, 0.961f, 1f);
@@ -74,6 +76,10 @@ public class CPRScenarioController : MonoBehaviour
 
         if (videoRecorder == null)
             videoRecorder = FindFirstObjectByType<VRVideoRecorder>();
+
+        dashboardView = FindFirstObjectByType<CPRDashboardView>();
+        if (calibrateButtonLabel != null && !string.IsNullOrWhiteSpace(calibrateButtonLabel.text))
+            defaultCalibrateLabel = calibrateButtonLabel.text;
 
         cprManager.currentState = CPRLogicManager.ScenarioState.FindScene;
         cprManager.OnStateChanged += HandleStateChanged;
@@ -164,36 +170,32 @@ public class CPRScenarioController : MonoBehaviour
 
     private void RefreshUI(CPRLogicManager.ScenarioState state)
     {
+        bool hasModernDashboard = dashboardView != null;
+        bool modalOpen = infoModalPanel != null && infoModalPanel.activeSelf;
+
         if (summaryPanel != null)
             summaryPanel.SetActive(state == CPRLogicManager.ScenarioState.Summary);
 
-        if (calibrateButton != null)
-            calibrateButton.gameObject.SetActive(state != CPRLogicManager.ScenarioState.Summary);
+        if (handTrackingPanel != null)
+            handTrackingPanel.SetActive(false);
 
-        if (captureButton != null && (infoModalPanel == null || !infoModalPanel.activeSelf))
+        if (calibrateButton != null && !modalOpen)
+            calibrateButton.gameObject.SetActive(hasModernDashboard ? true : state != CPRLogicManager.ScenarioState.Summary);
+
+        if (captureButton != null && !modalOpen)
             captureButton.gameObject.SetActive(true);
 
-        if (recordButton != null && (infoModalPanel == null || !infoModalPanel.activeSelf))
+        if (recordButton != null && !modalOpen)
             recordButton.gameObject.SetActive(true);
 
-        bool isHandTrackingStep = state == CPRLogicManager.ScenarioState.HandTrackingSetup;
-        if (handTrackingPanel != null)
-            handTrackingPanel.SetActive(isHandTrackingStep);
-        if (isHandTrackingStep)
-            ShowHandTrackingSetup();
+        if (infoButton != null && !modalOpen)
+            infoButton.gameObject.SetActive(hasModernDashboard || state == CPRLogicManager.ScenarioState.Summary);
 
         if (instructionText != null)
             instructionText.text = GetInstructionFor(state);
 
         if (nextButtonLabel != null)
-        {
-            if (state == CPRLogicManager.ScenarioState.Summary)
-                nextButtonLabel.text = "Restart";
-            else if (isHandTrackingStep)
-                nextButtonLabel.text = "Start CPR";
-            else
-                nextButtonLabel.text = "Next";
-        }
+            nextButtonLabel.text = (state == CPRLogicManager.ScenarioState.Summary) ? "Restart" : "Next";
 
         // ควบคุมการแสดงผลรูปภาพประกอบตามแต่ละ State
         UpdateIllustration(state);
@@ -208,22 +210,6 @@ public class CPRScenarioController : MonoBehaviour
             if (nextButton != null)
                 nextButton.gameObject.SetActive(true);
         }
-    }
-
-    private void ShowHandTrackingSetup()
-    {
-        if (handTrackingText == null) return;
-
-        handTrackingText.text =
-            "<size=122%><b><color=#FFFFFF>PICO 4 HAND TRACKING SETUP</color></b></size>\n" +
-            "<color=#D4D4D4>Turn off your PICO 4 controllers so Hand Tracking activates automatically before testing.</color>\n\n" +
-            "<b><color=#FAFAFA>1. Turn Off PICO 4 Controllers</color></b>\n" +
-            "<color=#D4D4D4>Hold the PICO / Power button on both controllers to switch them off (or place them aside).</color>\n\n" +
-            "<b><color=#FAFAFA>2. Verify Hand Tracking & Laser Ray</color></b>\n" +
-            "<color=#D4D4D4>Raise both hands in front of you. Point at any button with the Hand Ray (Pinch or hold 1s) or Gaze Dot.</color>\n\n" +
-            "<b><color=#4ADE80>3. Warm-Up Practice on Camera HUD</color></b>\n" +
-            "<color=#D4D4D4>You can press the manikin now to preview Depth and BPM on the top-right HUD. Official scoring starts on the next screen.</color>\n\n" +
-            "<color=#FACC15>Pinch or gaze at \"Start CPR\" below for 1 second to begin the scored test.</color>";
     }
 
     private void UpdateIllustration(CPRLogicManager.ScenarioState state)
@@ -247,11 +233,9 @@ public class CPRScenarioController : MonoBehaviour
                 scenarioImage.sprite = call1669Sprite;
                 break;
 
-            case CPRLogicManager.ScenarioState.HandTrackingSetup:
             case CPRLogicManager.ScenarioState.Compressions:
             case CPRLogicManager.ScenarioState.Summary:
             default:
-                // เมื่อเข้าสู่หน้าเตรียม Hand Tracking, โหมดกดหน้าอกจริง หรือหน้าสรุปผล ปิดรูปประกอบเดิม
                 scenarioImage.gameObject.SetActive(false);
                 break;
         }
@@ -267,8 +251,6 @@ public class CPRScenarioController : MonoBehaviour
                 return "Check for breathing and responsiveness. Tap/approach the person to check.";
             case CPRLogicManager.ScenarioState.Call1669:
                 return "Call 1669 for emergency help before starting compressions.";
-            case CPRLogicManager.ScenarioState.HandTrackingSetup:
-                return "Prepare Hand Tracking: Turn off both PICO 4 controllers before starting CPR.";
             case CPRLogicManager.ScenarioState.Compressions:
                 return "Begin chest compressions. Aim for 100-120 BPM at 5-6 cm depth.";
             case CPRLogicManager.ScenarioState.Summary:
@@ -299,7 +281,7 @@ public class CPRScenarioController : MonoBehaviour
         string depthColor = GetStatusColor(summary.depthPercentage, 80f, 50f);
         string rateColor = GetStatusColor(summary.ratePercentage, 80f, 50f);
         string recoilColor = GetStatusColor(summary.recoilPercentage, 80f, 50f);
-        string ccfColor = summary.ccfPercentage >= 60f ? "#4ADE80" : "#FACC15";
+        string ccfColor = summary.ccfPercentage >= 80f ? "#4ADE80" : "#FACC15";
         string pauseColor = summary.pauseCount == 0 ? "#4ADE80" : "#F87171";
         string scoreColor = GetStatusColor(displayedScore, 80f, 60f);
         string verdict = !hasCompressions ? "NO DATA" : (displayedScore >= 80f ? "PASS" : "NEEDS PRACTICE");
@@ -320,7 +302,7 @@ public class CPRScenarioController : MonoBehaviour
             $"• <b>Depth (5–6 cm):</b> <color={depthColor}><b>{summary.depthPercentage:F1}%</b></color> ({summary.goodDepthCompressions}/{summary.totalCompressions}){avgDepthText}{depthBreakdown}\n" +
             $"• <b>Rate (100–120):</b> <color={rateColor}><b>{summary.ratePercentage:F1}%</b></color> ({summary.goodRateCompressions}/{summary.totalCompressions}){avgBpmText}\n" +
             $"• <b>Full Recoil:</b> <color={recoilColor}><b>{summary.recoilPercentage:F1}%</b></color> ({summary.fullRecoilCount}/{summary.totalCompressions})\n" +
-            $"• <b>CCF (Target > 60%):</b> <color={ccfColor}><b>{summary.ccfPercentage:F1}%</b></color>\n" +
+            $"• <b>CCF (Target >= 80%):</b> <color={ccfColor}><b>{summary.ccfPercentage:F1}%</b></color>\n" +
             $"• <b>Pauses (> 2s):</b> <color={pauseColor}><b>{summary.pauseCount}</b></color>\n\n" +
             $"<size=120%><b>OVERALL SCORE: <color={scoreColor}>{displayedScore:F1} / 100</color></b></size>  <color={scoreColor}>({verdict})</color>";
     }
@@ -332,6 +314,8 @@ public class CPRScenarioController : MonoBehaviour
         infoModalPanel.SetActive(true);
         if (infoButton != null)
             infoButton.gameObject.SetActive(false);
+        if (calibrateButton != null)
+            calibrateButton.gameObject.SetActive(false);
         if (captureButton != null)
             captureButton.gameObject.SetActive(false);
         if (recordButton != null)
@@ -341,34 +325,54 @@ public class CPRScenarioController : MonoBehaviour
 
         if (infoText != null)
         {
-            infoText.text =
-                "<size=115%><b><color=#FFFFFF>AHA CPR QUALITY CRITERIA GUIDE</color></b></size>\n\n" +
-                "<b><color=#FAFAFA>1. Depth Accuracy (Target: 5.0 - 6.0 cm)</color></b>\n" +
-                "<color=#D4D4D4>Percentage of compressions meeting AHA adult depth guidelines.\n" +
-                "Formula: (Good Depth Compressions / Total) x 100%</color>\n\n" +
-                "<b><color=#FAFAFA>2. Rate Accuracy (Target: 100 - 120 BPM)</color></b>\n" +
-                "<color=#D4D4D4>Percentage of compressions delivered at the optimal speed.\n" +
-                "Formula: (Good Pace Compressions / Total) x 100%</color>\n\n" +
-                "<b><color=#FAFAFA>3. Full Recoil (<= 0.56 cm residual)</color></b>\n" +
-                "<color=#D4D4D4>Ensures the chest returns completely to baseline between pumps\n" +
-                "for full cardiac refilling.</color>\n\n" +
-                "<b><color=#FAFAFA>4. CCF - Chest Compression Fraction (Target > 60%)</color></b>\n" +
-                "<color=#D4D4D4>Proportion of total session time hands are actively compressing.\n" +
-                "Formula: (Active Compressing Time / Total Time) x 100%</color>\n\n" +
-                "<b><color=#FAFAFA>5. Pauses & Overall Score</color></b>\n" +
-                "<color=#D4D4D4>Interruptions exceeding 2.0s deduct 5.0 points per pause.\n" +
-                "Weights: Depth 40% + Rate 40% + Recoil 20%.</color>";
+            if (dashboardView != null)
+            {
+                infoText.text =
+                    "<size=120%><b><color=#FFFFFF>เกณฑ์ประเมินคุณภาพการทำ CPR (มาตรฐาน AHA)</color></b></size>\n\n" +
+                    "<b><color=#FAFAFA>1. ความลึกการกด — เป้าหมาย 5.0–6.0 ซม. (น้ำหนัก 40%)</color></b>\n" +
+                    "<color=#C4CBD2>กดหน้าอกให้ลึกช่วง 5–6 ซม. ทุกครั้ง (ตื้นกว่า 5 ซม. หรือลึกเกิน 6 ซม. จะไม่ได้คะแนนความลึก)</color>\n\n" +
+                    "<b><color=#FAFAFA>2. จังหวะการกด — เป้าหมาย 100–120 ครั้ง/นาที (น้ำหนัก 40%)</color></b>\n" +
+                    "<color=#C4CBD2>รักษาจังหวะการกดให้สม่ำเสมอ ไม่ช้าหรือเร็วเกินเกณฑ์มาตรฐาน</color>\n\n" +
+                    "<b><color=#FAFAFA>3. การปล่อยคืนตัวสุด — Full Recoil (น้ำหนัก 20%)</color></b>\n" +
+                    "<color=#C4CBD2>ยกมือให้หน้าอกคืนตัวกลับสู่ระดับศูนย์ (<= 0.56 ซม.) เพื่อให้เลือดไหลกลับเข้าหัวใจเต็มที่</color>\n\n" +
+                    "<b><color=#FAFAFA>4. สัดส่วนเวลากดต่อเนื่อง — CCF เป้าหมาย 80% ขึ้นไป</color></b>\n" +
+                    "<color=#C4CBD2>สัดส่วนเวลาที่ทำการกดหน้าอกต่อเนื่องตลอดรอบฝึก 2 นาที โดยไม่หยุดชะงัก</color>\n\n" +
+                    "<b><color=#FAFAFA>5. การหยุดกดเกิน 2 วินาที & การใช้งานใน VR</color></b>\n" +
+                    "<color=#C4CBD2>หยุดกดเกิน 2 วินาที หักครั้งละ 5 คะแนน (หักครั้งเดียวต่อการหยุด 1 ครั้ง)\n" +
+                    "ใช้งานปุ่มได้ด้วยการชี้มือแล้วจีบนิ้ว หรือมองค้าง 1 วินาที • ปุ่มหัวจอมี ตั้งศูนย์ / แคปภาพ / อัดวิดีโอ</color>";
+            }
+            else
+            {
+                infoText.text =
+                    "<size=115%><b><color=#FFFFFF>AHA CPR QUALITY CRITERIA GUIDE</color></b></size>\n\n" +
+                    "<b><color=#FAFAFA>1. Depth Accuracy (Target: 5.0 - 6.0 cm)</color></b>\n" +
+                    "<color=#D4D4D4>Percentage of compressions meeting AHA adult depth guidelines.\n" +
+                    "Formula: (Good Depth Compressions / Total) x 100%</color>\n\n" +
+                    "<b><color=#FAFAFA>2. Rate Accuracy (Target: 100 - 120 BPM)</color></b>\n" +
+                    "<color=#D4D4D4>Percentage of compressions delivered at the optimal speed.\n" +
+                    "Formula: (Good Pace Compressions / Total) x 100%</color>\n\n" +
+                    "<b><color=#FAFAFA>3. Full Recoil (<= 0.56 cm residual)</color></b>\n" +
+                    "<color=#D4D4D4>Ensures the chest returns completely to baseline between pumps\n" +
+                    "for full cardiac refilling.</color>\n\n" +
+                    "<b><color=#FAFAFA>4. CCF - Chest Compression Fraction (Target >= 80%)</color></b>\n" +
+                    "<color=#D4D4D4>Proportion of total session time hands are actively compressing.\n" +
+                    "Formula: (Active Compressing Time / Total Time) x 100%</color>\n\n" +
+                    "<b><color=#FAFAFA>5. Pauses & Overall Score</color></b>\n" +
+                    "<color=#D4D4D4>Interruptions exceeding 2.0s deduct 5.0 points per pause.\n" +
+                    "Weights: Depth 40% + Rate 40% + Recoil 20%.</color>";
+            }
         }
     }
 
     public void CloseInfoModal()
     {
+        bool hasModernDashboard = dashboardView != null;
         if (infoModalPanel != null)
             infoModalPanel.SetActive(false);
         if (infoButton != null)
-            infoButton.gameObject.SetActive(cprManager != null && cprManager.currentState == CPRLogicManager.ScenarioState.Summary);
+            infoButton.gameObject.SetActive(hasModernDashboard || (cprManager != null && cprManager.currentState == CPRLogicManager.ScenarioState.Summary));
         if (calibrateButton != null)
-            calibrateButton.gameObject.SetActive(cprManager != null && cprManager.currentState != CPRLogicManager.ScenarioState.Summary);
+            calibrateButton.gameObject.SetActive(hasModernDashboard || (cprManager != null && cprManager.currentState != CPRLogicManager.ScenarioState.Summary));
         if (captureButton != null)
             captureButton.gameObject.SetActive(true);
         if (recordButton != null)
@@ -454,10 +458,11 @@ public class CPRScenarioController : MonoBehaviour
 
     private System.Collections.IEnumerator ShowCalibrateFeedback()
     {
-        calibrateButtonLabel.text = "<color=#4ADE80>Zeroed!</color>";
+        bool isThai = dashboardView != null || (!string.IsNullOrEmpty(defaultCalibrateLabel) && defaultCalibrateLabel != "Calibrate");
+        calibrateButtonLabel.text = isThai ? "<color=#4ADE80>ตั้งศูนย์แล้ว</color>" : "<color=#4ADE80>Zeroed!</color>";
         yield return new WaitForSeconds(1.2f);
         if (calibrateButtonLabel != null)
-            calibrateButtonLabel.text = "Calibrate";
+            calibrateButtonLabel.text = defaultCalibrateLabel;
         calibrateFeedbackCoroutine = null;
     }
 }

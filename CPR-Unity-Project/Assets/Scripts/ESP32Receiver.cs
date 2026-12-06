@@ -281,7 +281,7 @@ public class ESP32Receiver : MonoBehaviour
             chestCompressor.SetDepth(0f);
 
         if (hudDepthText != null)
-            hudDepthText.text = "<color=#A3A3A3>Depth:</color> <b>0.0 cm</b>\n<size=80%><color=#4ADE80>(Calibrated)</color></size>";
+            hudDepthText.text = "<color=#A3A3A3>ความลึก:</color> <b>0.0 ซม.</b>\n<size=80%><color=#4ADE80>(ตั้งศูนย์แล้ว)</color></size>";
 
         if (udpClient != null)
         {
@@ -346,8 +346,8 @@ public class ESP32Receiver : MonoBehaviour
             hudGraphRenderer.ClearGraph();
         if (hudDepthText != null)
         {
-            string readyTag = isTestPhase ? "(Ready)" : "(Practice)";
-            hudDepthText.text = $"<color=#A3A3A3>Depth:</color> <b>0.0 cm</b>\n<size=80%><color=#E5E5E5>{readyTag}</color></size>";
+            string readyTag = isTestPhase ? "(พร้อมกด)" : "(ซ้อมมือ)";
+            hudDepthText.text = $"<color=#A3A3A3>ความลึก:</color> <b>0.0 ซม.</b>\n<size=80%><color=#E5E5E5>{readyTag}</color></size>";
         }
         if (hudBpmText != null)
         {

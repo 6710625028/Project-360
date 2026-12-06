@@ -83,18 +83,29 @@ public class ThingsBoardBridge : MonoBehaviour
         }
 
         TextAsset configAsset = Resources.Load<TextAsset>(CONFIG_RESOURCE_NAME);
-        if (configAsset == null)
+        if (configAsset != null)
         {
-            return string.Empty;
+            ThingsBoardConfig config = JsonUtility.FromJson<ThingsBoardConfig>(configAsset.text);
+            if (config != null && !string.IsNullOrWhiteSpace(config.serverUrl) && !config.serverUrl.Contains(TOKEN_PLACEHOLDER))
+            {
+                return config.serverUrl.Trim();
+            }
         }
 
-        ThingsBoardConfig config = JsonUtility.FromJson<ThingsBoardConfig>(configAsset.text);
-        if (config == null || string.IsNullOrWhiteSpace(config.serverUrl) || config.serverUrl.Contains(TOKEN_PLACEHOLDER))
+        // Also support friend's Assets/Resources/ThingsBoardToken.txt (either bare token or full telemetry URL)
+        TextAsset tokenAsset = Resources.Load<TextAsset>("ThingsBoardToken");
+        if (tokenAsset != null)
         {
-            return string.Empty;
+            string raw = tokenAsset.text.Trim();
+            if (!string.IsNullOrWhiteSpace(raw) && !raw.Contains(TOKEN_PLACEHOLDER))
+            {
+                return raw.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                    ? raw
+                    : $"{DEFAULT_THINGSBOARD_HOST}/api/v1/{raw}/telemetry";
+            }
         }
 
-        return config.serverUrl.Trim();
+        return string.Empty;
     }
 
     private static string TryLoadUrlFromEnv()

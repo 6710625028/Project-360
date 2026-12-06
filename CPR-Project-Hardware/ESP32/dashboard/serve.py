@@ -71,6 +71,16 @@ class Handler(SimpleHTTPRequestHandler):
             with lock:
                 clients.remove(q)
 
+    def send_head(self):
+        # Session logs stay on this PC: anyone on the Wi-Fi can open the dashboard.
+        # Compare resolved paths, lower-cased (macOS/Windows ignore case), so /LOGS or /x/../logs are blocked too.
+        target = os.path.realpath(self.translate_path(self.path)).lower()
+        logs = os.path.realpath(os.path.join(self.directory, "logs")).lower()
+        if target == logs or target.startswith(logs + os.sep):
+            self.send_error(404)
+            return None
+        return super().send_head()
+
     def log_message(self, *args):
         pass
 

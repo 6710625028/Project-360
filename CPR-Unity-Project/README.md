@@ -87,7 +87,7 @@
    | โฟลเดอร์ | คืออะไร |
    |---|---|
    | `CPR-Unity-Project/` | โปรเจคต์ Unity (แอปในแว่น) |
-   | `CPR-Project-Hardware/ESP32/` | โค้ดบอร์ดในหุ่น + หน้าเว็บทดสอบหุ่น |
+   | `CPR-Project-Hardware/ESP32/` | โค้ดบอร์ดในหุ่น (ESP32 + เซนเซอร์ VL53L1X) |
 
 ---
 
@@ -115,7 +115,7 @@
 5. เปิด scene หลัก: หน้าต่าง **Project** (ด้านล่าง) → `Assets/Scenes/` → ดับเบิลคลิก **`CPR_Office`**
    ต้องเห็นห้องออฟฟิศที่มีหุ่นนอนอยู่กลางห้อง
 
-> `SampleScene` คือ scene เวอร์ชันเก่า ไม่ต้องใช้ (Unity จะเปิด `CPR_Office` ให้เองตอนเปิดโปรเจคต์)
+> `SampleScene` เป็น scene ของเพื่อนในทีม ไม่ได้อยู่ใน build (Unity จะเปิด `CPR_Office` ให้เองตอนเปิดโปรเจคต์)
 
 ---
 
@@ -154,10 +154,9 @@
 
 **ทดสอบหุ่นอย่างเดียว (ไม่ต้องเปิด Unity):** ต่อคอมเข้า hotspot เดียวกัน แล้ว
 ```bash
-cd CPR-Project-Hardware/ESP32/dashboard
-python3 serve.py
+nc -ul 8055
 ```
-เปิด http://localhost:8000 กดหุ่นแล้วกราฟต้องขยับ (หยุดด้วย `Ctrl+C`)
+กดหุ่นแล้วต้องเห็นข้อความ `packetId,raw,timestampMs` ไหลขึ้นมา ตัวเลขกลางขยับตามความลึก (หยุดด้วย `Ctrl+C`)
 
 ---
 
@@ -166,7 +165,7 @@ python3 serve.py
 ขั้นนี้ทดสอบ "หุ่น → Unity" โดยยังไม่ใช้แว่น ถ้าผ่านแล้ว ปัญหาที่เหลือจะมีแค่เรื่องเน็ตกับแว่น
 
 1. คอมต่อ hotspot เดียวกับ ESP32
-2. **ปิด `serve.py` ก่อน** (ใช้ port 8055 เหมือน Unity เปิดพร้อมกันไม่ได้)
+2. **ปิด `nc` ก่อน** (ใช้ port 8055 เหมือน Unity เปิดพร้อมกันไม่ได้)
 3. ใน Unity เปิด `CPR_Office` กด ▶️ แล้วไปขั้น 4 (**ห้ามกด Mock ESP32**)
 4. กดหุ่นจริง → ตัวเลขความลึกบนจอต้องขยับตามมือ
 5. ใน Console ต้องมีบรรทัด `[ESP32 Live] ... Depth: x.x cm`
@@ -283,6 +282,9 @@ python3 serve.py
 | อาการ | วิธีแก้ |
 |---|---|
 | build error เรื่อง keystore | หัวข้อ 9 ข้อ 5 |
+| build ล้มที่ Gradle `VerifyException` (`mergeReleaseJavaResource`) | Mac ตั้งภาษา/ภูมิภาคเป็นไทย Java เลยใช้ปี พ.ศ. รัน `launchctl setenv JAVA_TOOL_OPTIONS "-Duser.language=en -Duser.country=US"` แล้วปิด Unity กับ Unity Hub (Cmd+Q) เปิดใหม่ |
+| build ล้มเพราะ `No space left on device` | ดิสก์ต้องว่างอย่างน้อย 8 GB ลบ `Library/Bee` แล้ว build ใหม่ |
+| ติดตั้งไม่ได้ `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | แอปเก่าในแว่นเซ็นด้วยคีย์คนอื่น `adb uninstall com.TU.VRCPRTraining` แล้ว build ใหม่ |
 | ไม่มี Android ใน Build Profiles | ติดตั้ง Android Build Support (หัวข้อ 3) |
 | Build And Run ไม่เจอแว่น | ใช้สายที่ส่งข้อมูลได้, เปิด USB Debugging (หัวข้อ 8), กด Allow ในแว่น, ถอดเสียบใหม่ |
 | build ขึ้น error สีแดงใน Console | อ่านบรรทัดแรกของ error ส่วนใหญ่บอกตรงๆ ว่าขาดอะไร |

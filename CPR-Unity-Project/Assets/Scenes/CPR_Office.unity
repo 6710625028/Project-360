@@ -21161,7 +21161,7 @@ MonoBehaviour:
   hudDepthText: {fileID: 0}
   hudBpmText: {fileID: 0}
   listenPort: 8055
-  depthScaleMultiplier: 1.6
+  depthScaleMultiplier: 1
   latestPacketId: 0
   rawPressure: 0
   boardTimestampMs: 0

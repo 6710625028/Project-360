@@ -1,26 +1,23 @@
 # ESP32: หุ่นกดหน้าอกส่งข้อมูลเข้า VR
 
-หุ่นวัดความลึกการกดด้วยเซนเซอร์ VL53L1X แล้ว ESP32 ส่งค่าผ่าน Wi-Fi (UDP port 8055) ไปให้ Unity
-ทดสอบหุ่นได้โดยไม่ต้องเปิด Unity หรือใส่แว่น ผ่านหน้าเว็บใน `dashboard/`
+หุ่นวัดความลึกการกดด้วยเซนเซอร์ VL53L1X แล้ว ESP32 ส่งค่าผ่าน Wi-Fi (UDP port 8055) ไปให้ Unity บนแว่น
 
 ```
 VL53L1X ──I2C──> ESP32 ──Wi-Fi UDP 8055──> Unity (ESP32Receiver) บนแว่น PICO 4
-                                      └──> dashboard/serve.py บนคอม (ใช้ทดสอบ)
 ```
 
 | โฟลเดอร์ | คืออะไร |
 |---|---|
 | [`CPR_UDP_Sender/`](CPR_UDP_Sender/) | firmware ตัวจริง ส่งข้อมูลเข้า Unity |
-| [`dashboard/`](dashboard/) | หน้าเว็บทดสอบหุ่น บันทึก log ทุกรอบ |
 | [`Test_CPR_Depth/`](Test_CPR_Depth/) | โค้ดทดสอบเซนเซอร์ผ่าน USB (ไม่ใช้ Wi-Fi) ใช้เช็กสายไฟ |
 
-## วิธีรัน (ทดสอบหุ่นผ่านหน้าเว็บ)
+## วิธีรัน
 
 ### 0. ดึงโค้ด (ครั้งแรกครั้งเดียว)
 
 ```bash
 git fetch
-git checkout sittipew
+git checkout main
 ```
 
 ### 1. เปิด hotspot
@@ -41,21 +38,16 @@ ESP32 ใช้ได้แค่ Wi-Fi **2.4 GHz**
   ถ้าเผลอกดอยู่ ไม่เป็นไร พอปล่อยมือ 1 วินาที บอร์ดจะตั้งศูนย์ใหม่เอง
 - ใช้ hotspot ตัวอื่น → ต้อง upload firmware ใหม่ (ดูหัวข้อถัดไป)
 
-### 3. รันหน้าเว็บบนคอม
+### 3. เช็กว่าบอร์ดส่งข้อมูล (ไม่ต้องเปิด Unity)
 
-ต้องมี Python 3 (Mac มีอยู่แล้ว ไม่ต้องลงอะไรเพิ่ม)
+บน Mac ที่ต่อ hotspot เดียวกัน รัน
 
 ```bash
-cd CPR-Project-Hardware/ESP32/dashboard
-python3 serve.py "หมายเหตุว่าทดสอบอะไร"
+nc -ul 8055
 ```
 
-เปิด http://localhost:8000 ถ้าจุดหัวเว็บเป็น**สีเขียว** แปลว่ารับข้อมูลได้แล้ว กดหุ่นได้เลย
-
-- หยุดด้วย `Ctrl+C`
-- log ของแต่ละรอบอยู่ใน `dashboard/logs/` (รายละเอียดใน [dashboard/README.md](dashboard/README.md))
-- ⚠️ ห้ามรันพร้อมกับ Unity Play mode เพราะใช้ port 8055 เดียวกัน
-- ถ้า macOS ถามเรื่อง incoming connections ให้กด **Allow**
+กดหุ่นแล้วต้องเห็นข้อความแบบ `1042,3218,20840` ไหลขึ้นมา (ตัวเลขกลางคือความลึก 0–4095) หยุดด้วย `Ctrl+C`
+ถ้า macOS ถามเรื่อง incoming connections ให้กด **Allow**
 
 ## ถ้าต้อง upload firmware ใหม่
 
@@ -70,7 +62,7 @@ python3 serve.py "หมายเหตุว่าทดสอบอะไร"
    (`secrets.h` ถูก git ignore ไว้ ห้าม commit)
 5. **File → Open** แล้วเลือก `CPR_UDP_Sender/CPR_UDP_Sender.ino` จากโฟลเดอร์นี้โดยตรง (เปิดไฟล์เดียวพอ)
    Arduino IDE จะเปิดไฟล์อื่นในโฟลเดอร์เดียวกันเป็น tab ให้เอง ต้องเห็นครบ:
-   `CPR_UDP_Sender.ino` · `cpr_packet.h` · `secrets.example.h` · `secrets.h`
+   `CPR_UDP_Sender.ino` · `baseline.h` · `cpr_packet.h` · `secrets.example.h` · `secrets.h`
    ถ้าเห็นแค่ tab เดียว = เปิดผิดที่ หรือยังไม่ได้สร้าง `secrets.h`
    ⚠️ ห้าม copy โค้ดจาก `.ino` ไปวางใน sketch อื่น เพราะ Arduino compile เฉพาะไฟล์ในโฟลเดอร์ของ sketch
    โฟลเดอร์อื่นไม่มี `secrets.h` กับ `cpr_packet.h` จะ error ว่า `No such file`
@@ -100,12 +92,11 @@ python3 serve.py "หมายเหตุว่าทดสอบอะไร"
 |---|---|
 | compile error `secrets.h: No such file` | ยังไม่ได้สร้าง `secrets.h` หรือเปิด sketch ผิดโฟลเดอร์ (ขั้น 4–5) |
 | compile error ที่ `VL53L1X.h` | ยังไม่ได้ลง library ของ Pololu |
-| `VL53L1X init failed` | สายหลวมหรือ SDA/SCL สลับ ลองกับ `Test_CPR_Depth/` ก่อน |
+| `VL53L1X init failed` | สายหลวมหรือ SDA/SCL สลับ ลองกับ `Test_CPR_Depth/` ก่อน (sketch นี้ต้องลง library **HX711** เพิ่มใน Library Manager) |
 | `Connecting to Wi-Fi....` ไม่จบ | รอ 10 วินาที บอร์ดจะพิมพ์สาเหตุและรายชื่อ Wi-Fi ที่เห็น ถ้าไม่มีชื่อ hotspot ในรายชื่อ = ยังเป็น 5 GHz หรือถูกซ่อน |
-| หน้าเว็บค้างที่ "รอข้อมูลจาก ESP32" | คอมไม่ได้ต่อ hotspot เดียวกัน, เปิด Unity Play mode ค้าง, หรือกด Deny ที่ firewall |
+| `nc -ul 8055` ไม่มีข้อความขึ้น | คอมไม่ได้ต่อ hotspot เดียวกัน, เปิด Unity Play mode ค้าง (แย่ง port 8055), หรือกด Deny ที่ firewall |
 | ยังไม่ได้รับข้อมูลอีก | hotspot บางตัวบล็อก broadcast: ใส่ IP คอม (Mac: `ipconfig getifaddr en0`) ใน `TARGET_IP` ของ `secrets.h` แล้ว upload ใหม่ |
 | ปล่อยมือแล้วค่าไม่กลับ 0 | เอามือออกนิ่งๆ 3 วินาที บอร์ดจะตั้งศูนย์ใหม่เอง (Serial ขึ้น `Baseline re-zeroed automatically`) ถ้ายังค้างเป็นค่าบวก (ฐานหุ่นขยับเข้ามาหลังเปิดเครื่อง) เอามือออกแล้วพิมพ์ `b` ใน Serial Monitor |
-| `serve.py` ขึ้น `Address already in use` | มี `serve.py` หรือ Unity อีกตัวเปิดอยู่ ปิดก่อน |
 
 ## ใช้กับ VR
 

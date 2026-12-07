@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace CPR.Editor
 {
     /// <summary>
-    /// Automatically opens SampleScene when Unity launches into an empty Untitled scene
+    /// Automatically opens CPR_Office when Unity launches into an empty Untitled scene
     /// (such as on a fresh clone without Library/LastSceneManagerSetup.txt) and sets Play Mode start scene.
     /// </summary>
     [InitializeOnLoad]

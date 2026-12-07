@@ -1,0 +1,9 @@
+# OS / editor junk
+.DS_Store
+.vscode/
+.idea/
+
+# Local tool output (not part of the project)
+.impeccable/
+.superpowers/
+PRODUCT.md

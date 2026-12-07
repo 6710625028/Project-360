@@ -168,6 +168,15 @@ public class CPRScenarioController : MonoBehaviour
 
     private void HandleStateChanged(CPRLogicManager.ScenarioState newState)
     {
+        // Nobody is pressing yet: zero out whatever the chest sags at rest.
+        if (newState == CPRLogicManager.ScenarioState.Compressions)
+        {
+            if (espReceiver == null)
+                espReceiver = FindFirstObjectByType<ESP32Receiver>();
+            if (espReceiver != null)
+                espReceiver.CalibrateBaseline();
+        }
+
         RefreshUI(newState);
     }
 

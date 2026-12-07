@@ -1,0 +1,3 @@
+# Raspberry Pi GPIO (preinstalled on Raspberry Pi OS)
+# Install elsewhere: pip install -r requirements.txt
+gpiozero>=2.0

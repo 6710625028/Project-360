@@ -1,0 +1,7 @@
+# Python servers in this folder (mock_server*.py use Flask; python_server*.py use FastAPI)
+# Install: pip install -r requirements.txt
+flask>=3.0,<4
+fastapi>=0.110
+uvicorn>=0.29
+opencv-python>=4.10,<5
+numpy>=1.26,<3

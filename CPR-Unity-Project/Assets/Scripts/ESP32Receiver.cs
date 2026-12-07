@@ -32,8 +32,8 @@ public class ESP32Receiver : MonoBehaviour
     public int listenPort = 8055;
 
     [Header("Hardware Depth Calibration")]
-    [Tooltip("ตัวคูณปรับสัดส่วนระยะกดจากฮาร์ดแวร์จริงให้เข้ากับสเกล 0-7 cm (1.6x ทำให้น้ำหนักกดสุด ~3.4 cm แสดงในช่วงเป้าหมาย 5.0-6.0 cm)")]
-    public float depthScaleMultiplier = 1.6f;
+    [Tooltip("ตัวคูณความลึกจาก ESP32 (ส่งเป็น mm จริงอยู่แล้ว ใช้ 1) ถ้าหุ่นยุบได้ไม่ถึง 6 cm ให้ตั้งเป็น 6 ÷ ระยะที่ยุบได้สุด")]
+    public float depthScaleMultiplier = 1f; // ESP32 already sends real mm
 
     [Header("Telemetry Monitoring")]
     public int latestPacketId = 0;

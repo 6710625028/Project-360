@@ -1,373 +1,299 @@
-# VR CPR Training — คู่มือติดตั้งและทดสอบบนแว่น PICO 4
+# CPR-Unity-Project — แอป VR CPR บนแว่น PICO 4
 
-คู่มือนี้เขียนให้คนที่ไม่เคยเห็นโปรเจคต์นี้มาก่อนทำตามได้ตั้งแต่ศูนย์ ตั้งแต่ดาวน์โหลดโปรเจคต์จนกดหน้าอกหุ่นจริงแล้วเห็นผลในแว่น
-ทำตามทีละหัวข้อ อย่าข้าม
+คู่มือนี้พาตั้งแต่ศูนย์: ติดตั้ง Unity → เปิดโปรเจคต์ → ลองบนคอม → build ลงแว่น → กดหุ่นจริงแล้วเห็นผลในแว่น
+ทำตามทีละหัวข้อ อย่าข้าม ภาพรวมของโครงงานอยู่ใน [README หลัก](../README.md)
 
 ---
 
 ## สารบัญ
 
-0. [ระบบนี้ทำงานยังไง](#0-ระบบนี้ทำงานยังไง)
 1. [ของที่ต้องมี](#1-ของที่ต้องมี)
-2. [ดาวน์โหลดโปรเจคต์](#2-ดาวน์โหลดโปรเจคต์)
-3. [ติดตั้ง Unity](#3-ติดตั้ง-unity)
-4. [เปิดโปรเจคต์ครั้งแรก](#4-เปิดโปรเจคต์ครั้งแรก)
-5. [ลองเล่นบน Mac/PC ก่อน (ไม่ต้องมีแว่นและหุ่น)](#5-ลองเล่นบน-macpc-ก่อน-ไม่ต้องมีแว่นและหุ่น)
-6. [เตรียมหุ่น (ESP32)](#6-เตรียมหุ่น-esp32)
-7. [ทดสอบหุ่นกับ Unity บนคอม](#7-ทดสอบหุ่นกับ-unity-บนคอม)
-8. [เตรียมแว่น PICO 4](#8-เตรียมแว่น-pico-4)
-9. [ติดตั้งแอปลงแว่น (Build เป็น .apk)](#9-ติดตั้งแอปลงแว่น-build-เป็น-apk)
-10. [ทดสอบครบวงจรบนแว่น](#10-ทดสอบครบวงจรบนแว่น)
-11. [วิธีใช้แอปในแว่น](#11-วิธีใช้แอปในแว่น)
-12. [แก้ปัญหา](#12-แก้ปัญหา)
-13. [ThingsBoard: ส่งผลขึ้นเว็บ (ไม่บังคับ)](#13-thingsboard-ส่งผลขึ้นเว็บ-ไม่บังคับ)
-14. [สำหรับคนพัฒนาต่อ](#14-สำหรับคนพัฒนาต่อ)
-
----
-
-## 0. ระบบนี้ทำงานยังไง
-
-ผู้ฝึกใส่แว่น PICO 4 แล้วเข้าไปอยู่ในห้องออฟฟิศเสมือน ในห้องมีคนหมดสติ (หุ่นชื่อ "โจ้") นอนอยู่
-แอปพาทำ CPR ไปทีละขั้น พอถึงขั้นกดหน้าอก ผู้ฝึกกด **หุ่นจริงที่อยู่ตรงหน้า** แล้วระบบวัดความลึกกับจังหวะ จากนั้นให้คะแนน
-
-```
-มือกดหุ่นจริง
-   ↓
-เซนเซอร์ VL53L1X วัดระยะว่าหน้าอกยุบลงกี่ ซม.
-   ↓
-บอร์ด ESP32 ส่งค่าผ่าน Wi-Fi (UDP port 8055) ประมาณ 50 ครั้ง/วินาที
-   ↓
-แอปในแว่น PICO 4 → แสดงความลึก/จังหวะบนจอ, หน้าอกโจ้ยุบตาม, ให้คะแนนตอนจบ
-```
-
-**5 ขั้นในแอป:** 1 พบเหตุ → 2 ตรวจการหายใจ → 3 โทร 1669 → 4 กดหน้าอก 2 นาที → 5 สรุปผล
+2. [ติดตั้ง Unity](#2-ติดตั้ง-unity)
+3. [เปิดโปรเจคต์ครั้งแรก](#3-เปิดโปรเจคต์ครั้งแรก)
+4. [ลองเล่นบนคอม (ไม่ต้องมีแว่นและหุ่น)](#4-ลองเล่นบนคอม-ไม่ต้องมีแว่นและหุ่น)
+5. [ทดสอบหุ่นจริงกับ Unity บนคอม](#5-ทดสอบหุ่นจริงกับ-unity-บนคอม)
+6. [เตรียมแว่น PICO 4](#6-เตรียมแว่น-pico-4)
+7. [Build ลงแว่น](#7-build-ลงแว่น)
+8. [ใช้งานบนแว่น](#8-ใช้งานบนแว่น)
+9. [ThingsBoard: ส่งผลขึ้นเว็บ (ไม่บังคับ)](#9-thingsboard-ส่งผลขึ้นเว็บ-ไม่บังคับ)
+10. [แก้ปัญหา](#10-แก้ปัญหา)
+11. [สำหรับคนพัฒนาต่อ](#11-สำหรับคนพัฒนาต่อ)
 
 ---
 
 ## 1. ของที่ต้องมี
 
-**อุปกรณ์**
 | ของ | ใช้ทำอะไร |
 |---|---|
 | แว่น PICO 4 (ชาร์จเต็ม) | แสดงผล VR |
-| สาย USB-C **ที่ส่งข้อมูลได้** | ต่อแว่นกับคอมตอนติดตั้งแอป (สายชาร์จอย่างเดียวใช้ไม่ได้) |
-| หุ่นกดหน้าอกที่มี ESP32 + เซนเซอร์ VL53L1X | วัดการกด |
-| สาย micro-USB หรือ power bank | จ่ายไฟให้ ESP32 |
-| มือถือที่เปิด hotspot ได้ | ให้แว่นกับ ESP32 ต่อ Wi-Fi เดียวกัน |
-| คอม Mac หรือ Windows | ติดตั้งแอปลงแว่น |
+| สาย USB-C **ที่ส่งข้อมูลได้** | ติดตั้งแอปลงแว่น (สายชาร์จอย่างเดียวใช้ไม่ได้) |
+| หุ่นกดหน้าอกที่มี ESP32 + VL53L1X | วัดการกด ดู [ESP32 README](../CPR-Project-Hardware/ESP32/README.md) |
+| มือถือเปิด hotspot **2.4 GHz** | ให้แว่นกับ ESP32 อยู่ Wi-Fi เดียวกัน |
+| คอม Mac หรือ Windows ที่ดิสก์ว่าง **อย่างน้อย 25 GB** | Unity + Android module ~15 GB, build แต่ละครั้งใช้อีก ~8 GB |
 
-**โปรแกรม** (ติดตั้งตามหัวข้อ 2–3)
-- Git
-- Unity Hub + Unity **6000.3.23f1** พร้อม Android Build Support
-- (ถ้าต้องแก้โค้ด ESP32) Arduino IDE 2 — ดู [ESP32 README](../CPR-Project-Hardware/ESP32/README.md)
-
-> **เรื่อง Wi-Fi สำคัญมาก:** ESP32 ใช้ได้แค่ Wi-Fi **2.4 GHz** และ Wi-Fi มหาวิทยาลัย/บริษัทส่วนใหญ่ **บล็อกไม่ให้อุปกรณ์คุยกันเอง**
-> ให้ใช้ **hotspot มือถือ** เสมอ
-> - iPhone: Settings → ฮอตสปอตส่วนบุคคล → เปิด **"ใช้งานร่วมกันได้มากที่สุด" (Maximize Compatibility)** และเปิดหน้านี้ค้างไว้ตอนอุปกรณ์กำลังต่อ
+> **ใช้ hotspot มือถือเสมอ** Wi-Fi มหาวิทยาลัยหรือบริษัทมักบล็อกไม่ให้อุปกรณ์คุยกันเอง และ ESP32 ใช้ได้แค่ 2.4 GHz
+> - iPhone: Settings → ฮอตสปอตส่วนบุคคล → เปิด **ใช้งานร่วมกันได้มากที่สุด (Maximize Compatibility)** และเปิดหน้านี้ค้างไว้ตอนอุปกรณ์กำลังต่อ
 > - Android: Hotspot → AP Band → **2.4 GHz**
 > - ชื่อ hotspot ห้ามมีภาษาไทยหรือ emoji
 
 ---
 
-## 2. ดาวน์โหลดโปรเจคต์
+## 2. ติดตั้ง Unity
 
-1. ติดตั้ง Git (ถ้ายังไม่มี)
-   - Mac: เปิด Terminal พิมพ์ `git --version` ถ้ายังไม่มี เครื่องจะเด้งให้ติดตั้งเอง กด Install
-   - Windows: โหลดจาก https://git-scm.com แล้วติดตั้งแบบค่าเริ่มต้น
-2. เปิด Terminal (Windows: Git Bash) แล้วพิมพ์ทีละบรรทัด:
-
-   ```bash
-   git clone https://github.com/6710625028/Project-360.git
-   cd Project-360
-   git checkout main
-   ```
-
-3. โฟลเดอร์ที่ได้:
-
-   | โฟลเดอร์ | คืออะไร |
-   |---|---|
-   | `CPR-Unity-Project/` | โปรเจคต์ Unity (แอปในแว่น) |
-   | `CPR-Project-Hardware/ESP32/` | โค้ดบอร์ดในหุ่น + หน้าเว็บทดสอบหุ่น |
-
----
-
-## 3. ติดตั้ง Unity
-
-1. โหลด **Unity Hub** จาก https://unity.com/download แล้วล็อกอิน (สมัคร Unity ID ฟรี, เลือก Personal license)
-2. ใน Unity Hub → แท็บ **Installs** → **Install Editor**
-3. หาเวอร์ชัน **6000.3.23f1** (ถ้าไม่มีในรายการ ไปที่ https://unity.com/releases/editor/archive แล้วกด "Install" ของเวอร์ชันนี้ มันจะเปิด Unity Hub ให้)
-4. หน้าเลือก modules **ต้องติ๊ก**:
+1. โหลด **Unity Hub** จาก https://unity.com/download แล้วล็อกอิน (Unity ID ฟรี, Personal license)
+2. Unity Hub → **Installs** → **Install Editor** → เลือก **6000.3.23f1**
+   ถ้าไม่มีในรายการ ไปที่ https://unity.com/releases/editor/archive แล้วกด Install ของเวอร์ชันนี้
+3. หน้าเลือก modules ติ๊กให้ครบ
    - ☑ **Android Build Support**
      - ☑ OpenJDK
      - ☑ Android SDK & NDK Tools
-5. กด Install แล้วรอ (หลาย GB ใช้เวลาพอสมควร)
+4. กด Install แล้วรอ (10–30 นาที)
 
-> ถ้าติดตั้ง Unity ไปแล้วแต่ลืมติ๊ก Android: Installs → กดเฟือง ⚙ ของ 6000.3.23f1 → **Add modules** → ติ๊ก 3 ข้อข้างบน
-
----
-
-## 4. เปิดโปรเจคต์ครั้งแรก
-
-1. Unity Hub → แท็บ **Projects** → **Add** → **Add project from disk** → เลือกโฟลเดอร์ `Project-360/CPR-Unity-Project`
-2. กดชื่อโปรเจคต์เพื่อเปิด **ครั้งแรกจะช้ามาก (10–30 นาที)** เพราะ Unity สร้างไฟล์ cache ให้ทั้งหมด รอจนเสร็จ
-3. PICO SDK อยู่ในโปรเจคต์แล้ว (`Packages/com.unity.xr.openxr.picoxr/`) ไม่ต้องโหลดเพิ่ม
-4. ถ้าเจอหน้าต่างถามเรื่อง Safe Mode ให้กด **Ignore** แล้วดูข้อความ error ใน Console (เมนู Window → General → Console)
-5. เปิด scene หลัก: หน้าต่าง **Project** (ด้านล่าง) → `Assets/Scenes/` → ดับเบิลคลิก **`CPR_Office`**
-   ต้องเห็นห้องออฟฟิศที่มีหุ่นนอนอยู่กลางห้อง
-
-> `SampleScene` คือ scene เวอร์ชันเก่า ไม่ต้องใช้ (Unity จะเปิด `CPR_Office` ให้เองตอนเปิดโปรเจคต์)
+> ลืมติ๊ก Android: Installs → เฟือง ⚙ ของ 6000.3.23f1 → **Add modules** → ติ๊ก 3 ข้อข้างบน
 
 ---
 
-## 5. ลองเล่นบน Mac/PC ก่อน (ไม่ต้องมีแว่นและหุ่น)
+## 3. เปิดโปรเจคต์ครั้งแรก
 
-ทำข้อนี้เพื่อให้รู้ว่าโปรเจคต์เปิดได้ถูกต้อง ก่อนไปยุ่งกับแว่นและหุ่น
+1. Unity Hub → **Projects** → **Add** → **Add project from disk** → เลือกโฟลเดอร์ `Project-360/CPR-Unity-Project`
+2. กดชื่อโปรเจคต์เพื่อเปิด **ครั้งแรกช้ามาก (10–30 นาที)** Unity กำลังสร้าง cache รอจนเสร็จ
+3. ถ้าถามเรื่อง Safe Mode ให้กด **Ignore** แล้วดู error ใน Console (Window → General → Console)
+4. Unity จะเปิด scene **`CPR_Office`** ให้เอง (อยู่ที่ `Assets/Scenes/`) ต้องเห็นห้องออฟฟิศที่มีหุ่นนอนกลางห้อง
 
-1. กดปุ่ม ▶️ (Play) ด้านบนกลางจอ
-2. **หันหัว:** คลิกขวาค้างในหน้าจอเกมแล้วลากเมาส์
-3. **กดปุ่ม:** หันให้ **กลางจอ** ไปอยู่บนปุ่ม "ถัดไป" แล้ว **ค้างไว้ 1 วินาที** (แอปนี้กดปุ่มด้วยการมอง)
-4. ไปจนถึงขั้น 4 กดหน้าอก แล้วมองปุ่ม **Mock ESP32** ค้าง 1 วินาที → ระบบจะส่งข้อมูลการกดปลอมมา
-   ต้องเห็นตัวเลขความลึก/จังหวะขึ้น กราฟวิ่ง และหน้าอกโจ้ยุบ
-5. กด ▶️ อีกครั้งเพื่อหยุด
+PICO SDK อยู่ใน `Packages/com.unity.xr.openxr.picoxr/` แล้ว ไม่ต้องโหลดเพิ่ม
 
 ---
 
-## 6. เตรียมหุ่น (ESP32)
+## 4. ลองเล่นบนคอม (ไม่ต้องมีแว่นและหุ่น)
 
-**กรณีบอร์ดถูกตั้งค่าไว้แล้ว** (ใช้ hotspot ตัวเดิมที่คนก่อนหน้าตั้งไว้)
-1. เปิด hotspot ตัวนั้น
-2. เสียบไฟให้ ESP32
-3. **ห้ามแตะหุ่น 2–3 วินาทีแรก** บอร์ดกำลังจำระยะตอนหน้าอกปกติไว้เป็นจุดศูนย์
-
-**กรณีใช้ hotspot ตัวใหม่ หรือเพิ่งได้บอร์ดมา** ต้อง upload โค้ดลงบอร์ดใหม่
-ทำตาม [ESP32 README → "ถ้าต้อง upload firmware ใหม่"](../CPR-Project-Hardware/ESP32/README.md#ถ้าต้อง-upload-firmware-ใหม่) โดยสรุปคือ:
-1. ติดตั้ง Arduino IDE 2 + บอร์ด esp32 + library **VL53L1X ของ Pololu**
-2. ในโฟลเดอร์ `CPR-Project-Hardware/ESP32/CPR_UDP_Sender/` copy `secrets.example.h` เป็น `secrets.h`
-3. แก้ `secrets.h`:
-   ```c
-   #define WIFI_SSID "ชื่อ hotspot"
-   #define WIFI_PASS "รหัส hotspot"
-   #define TARGET_IP "255.255.255.255"   // ส่งถึงทุกเครื่องใน Wi-Fi นี้ ไม่ต้องรู้ IP แว่น
-   ```
-4. เปิด `CPR_UDP_Sender.ino` → Tools → Board **NodeMCU-32S** → เลือก Port → Upload
-5. เปิด Serial Monitor ที่ 115200 ต้องขึ้น `connected` และ `Baseline set: ... Streaming.`
-
-**ทดสอบหุ่นอย่างเดียว (ไม่ต้องเปิด Unity):** ต่อคอมเข้า hotspot เดียวกัน แล้ว
-```bash
-cd CPR-Project-Hardware/ESP32/dashboard
-python3 serve.py
-```
-เปิด http://localhost:8000 กดหุ่นแล้วกราฟต้องขยับ (หยุดด้วย `Ctrl+C`)
+1. กด ▶️ (Play) ด้านบนกลางจอ
+2. **หันหัว:** คลิกขวาค้างในหน้าเกมแล้วลากเมาส์
+3. **กดปุ่ม:** หันให้กลางจออยู่บนปุ่ม **ถัดไป** แล้วค้าง 1 วินาที (แอปนี้กดปุ่มด้วยการมอง)
+4. ถึงขั้น 4 กดหน้าอก มองปุ่ม **Mock ESP32** ค้าง 1 วินาที ระบบจะส่งการกดปลอมมา
+   ต้องเห็นเข็มจังหวะขยับ ความลึก ~5.5 ซม. กราฟวิ่ง หน้าอกหุ่นยุบ
+5. รอครบ 2 นาที (หรือมองปุ่ม **จบการฝึก**) จะเห็นหน้าสรุปผล
+6. กด ▶️ อีกครั้งเพื่อหยุด
 
 ---
 
-## 7. ทดสอบหุ่นกับ Unity บนคอม
+## 5. ทดสอบหุ่นจริงกับ Unity บนคอม
 
-ขั้นนี้ทดสอบ "หุ่น → Unity" โดยยังไม่ใช้แว่น ถ้าผ่านแล้ว ปัญหาที่เหลือจะมีแค่เรื่องเน็ตกับแว่น
+ทดสอบ "หุ่น → Unity" ก่อนขึ้นแว่น ถ้าผ่าน ปัญหาที่เหลือจะมีแค่เรื่อง Wi-Fi กับแว่น
 
-1. คอมต่อ hotspot เดียวกับ ESP32
-2. **ปิด `serve.py` ก่อน** (ใช้ port 8055 เหมือน Unity เปิดพร้อมกันไม่ได้)
-3. ใน Unity เปิด `CPR_Office` กด ▶️ แล้วไปขั้น 4 (**ห้ามกด Mock ESP32**)
-4. กดหุ่นจริง → ตัวเลขความลึกบนจอต้องขยับตามมือ
-5. ใน Console ต้องมีบรรทัด `[ESP32 Live] ... Depth: x.x cm`
-6. ถ้า macOS ถามเรื่อง incoming connections ให้กด **Allow**
+1. เปิดหุ่นตาม [ESP32 README](../CPR-Project-Hardware/ESP32/README.md) และให้คอมต่อ hotspot เดียวกัน
+2. กด ▶️ แล้วไปขั้น 4 **ห้ามกด Mock ESP32** และอย่าวางมือบนหุ่นตอนเข้าขั้น 4 (แอปตั้งศูนย์ตอนนั้น)
+3. กดหุ่นจริง ตัวเลขความลึกต้องขยับตามมือ
+4. Console ต้องมี `UDP Socket opened on port 8055` และ `[ESP32 Live] ... Depth: x.x cm`
+5. ถ้า macOS ถามเรื่อง incoming connections ให้กด **Allow**
 
 ---
 
-## 8. เตรียมแว่น PICO 4
+## 6. เตรียมแว่น PICO 4
 
 ทำครั้งเดียวต่อแว่นหนึ่งเครื่อง
 
-1. **เปิดโหมดนักพัฒนา**
-   1. ใส่แว่น → Settings → General → About
-   2. กดที่ **Software Version** รัวๆ ประมาณ 7 ครั้ง จนขึ้นว่าเปิดโหมดนักพัฒนาแล้ว
-   3. กลับไป Settings จะมีเมนู **Developer** โผล่มา → เปิด **USB Debugging**
-   (ชื่อเมนูอาจต่างกันเล็กน้อยตามเวอร์ชันระบบของแว่น)
-2. **ต่อ Wi-Fi:** Settings → Wi-Fi → ต่อ hotspot เดียวกับ ESP32
-3. **จด IP ของแว่น** (ใช้ตอนแก้ปัญหา): Settings → Wi-Fi → แตะชื่อ hotspot ที่ต่ออยู่ → ดู IP address
+1. **เปิดโหมดนักพัฒนา:** Settings → General → About → กด **Software Version** รัวๆ ~7 ครั้ง
+   แล้วกลับไป Settings → **Developer** → เปิด **USB Debugging**
+2. **ต่อ Wi-Fi:** Settings → Wi-Fi → hotspot เดียวกับ ESP32
+3. **จด IP แว่น** (ใช้ตอนแก้ปัญหา): Settings → Wi-Fi → แตะชื่อ hotspot → IP address
 
 ---
 
-## 9. ติดตั้งแอปลงแว่น (Build เป็น .apk)
+## 7. Build ลงแว่น
 
-### ทำไมต้อง build
-- บนคอม กด Play ได้เลยเพราะโปรแกรม Unity เปิดตัวโปรเจคต์โดยตรง
-- แว่น PICO ข้างในเป็นระบบ **Android** (แบบมือถือ) ไม่มีโปรแกรม Unity เปิดโปรเจคต์ไม่ได้ เปิดได้แค่ "แอป"
-- จึงต้องให้ Unity แปลงโปรเจคต์เป็นไฟล์แอปของ Android เรียกว่า **`.apk`** แล้วติดตั้งลงแว่นผ่านสาย USB
-
-```
-โปรเจคต์ Unity (บนคอม)  ──Build──→  ไฟล์ CPR.apk  ──ติดตั้งผ่านสาย USB──→  แอปในแว่น
-```
-
-เทียบง่ายๆ: โปรเจคต์ Unity = ไฟล์ Word ที่ยังแก้ได้, `.apk` = PDF ที่ export ออกมาให้คนอื่นเปิด
+แว่น PICO เป็นระบบ Android เปิดโปรเจคต์ Unity ตรงๆ ไม่ได้ ต้องแปลงเป็นไฟล์แอป `.apk` แล้วติดตั้งผ่านสาย USB
 **แก้อะไรในโปรเจคต์ ต้อง build ใหม่ทุกครั้ง**
 
-### ขั้นตอน (ครั้งแรก)
+### ก่อน build (ครั้งแรก)
 
-1. **เสียบแว่นกับคอม** ด้วยสาย USB-C ที่ส่งข้อมูลได้
-2. **ใส่แว่น** จะมีหน้าต่างถามว่า "Allow USB debugging?" → ติ๊ก "Always allow" แล้วกด **Allow**
-3. ใน Unity → เมนู **File → Build Profiles**
-4. ด้านซ้ายเลือก **Android** → กด **Switch Platform** (ครั้งแรกนาน 5–20 นาที รอให้เสร็จ)
-   - ถ้าไม่มี Android หรือขึ้นว่ายังไม่ได้ติดตั้ง → กลับไปหัวข้อ 3 เพิ่ม module
-5. **Keystore (ใบรับรองแอป)** โปรเจคต์ตั้งให้ใช้ไฟล์ `user12.keystore` ซึ่ง**ไม่อยู่ใน git** (เป็นความลับ) ถ้าไม่มี build จะ error ว่าหา keystore ไม่เจอ เลือกทางใดทางหนึ่ง:
-   - **ทดสอบเอง (ง่ายสุด):** Build Profiles → **Player Settings** → Android → **Publishing Settings** → **เอาติ๊ก Custom Keystore ออก** (Unity ใช้ใบรับรองทดสอบแทน) **อย่า commit** `ProjectSettings/ProjectSettings.asset` ที่เปลี่ยนจากข้อนี้
-   - **ใช้ของทีม:** ขอไฟล์ `user12.keystore` กับรหัสจากเพื่อนที่ดูแล วางไฟล์ไว้ใน `CPR-Unity-Project/` แล้วใส่รหัสในไฟล์ `.env` (ดูหัวข้อ 13) Unity จะใส่ให้เองตอนเปิดโปรเจคต์
-   - แอปที่เซ็นคนละใบ ติดตั้งทับกันไม่ได้ ต้องลบแอปเก่าในแว่นก่อน
-   - Scene List ตั้งไว้แล้ว (`CPR_Office` อยู่บนสุด) ไม่ต้องแก้
-6. ตรง **Run Device** กด Refresh แล้วเลือกแว่น (ชื่อประมาณ `PICO 4` หรือ `A8110`)
-   - ถ้าไม่เจอ: เช็กสาย, เช็กว่ากด Allow ในแว่นแล้ว, ถอดเสียบใหม่
-7. กด **Build And Run**
-8. Unity ถามว่าจะเซฟไฟล์ `.apk` ที่ไหน → สร้างโฟลเดอร์ใหม่ชื่อ `Builds` **ข้างนอก** โฟลเดอร์ `Assets` แล้วตั้งชื่อ `CPR.apk`
-   (อย่าเซฟใน `Assets` และอย่า commit ไฟล์ `.apk` ขึ้น git ไฟล์ใหญ่)
-9. รอ build ครั้งแรกอาจนาน 10–20 นาที เสร็จแล้ว Unity จะติดตั้งลงแว่นและเปิดแอปให้เองอัตโนมัติ
+- **Mac ที่ตั้งภาษา/ภูมิภาคเป็นไทย** ต้องทำข้อนี้ ไม่งั้น build ล้มที่ Gradle (`VerifyException`) เพราะ Java ใช้ปี พ.ศ.
+  ```bash
+  launchctl setenv JAVA_TOOL_OPTIONS "-Duser.language=en -Duser.country=US"
+  ```
+  แล้วปิด Unity และ Unity Hub (Cmd+Q) เปิดใหม่ ค่านี้หายเมื่อรีสตาร์ท Mac ต้องรันใหม่
+- ดิสก์ว่าง **อย่างน้อย 8 GB**
 
-> ทางลัด: เมนู **CPR → Build PICO 4 APK** build ให้ทีเดียว (ยังไม่ติดตั้งลงแว่น)
+### ขั้นตอน
+
+1. เสียบแว่นกับคอม ใส่แว่น กด **Allow** ที่ "Allow USB debugging?" (ติ๊ก Always allow)
+2. Unity → **File → Build Profiles** → เลือก **Android** → **Switch Platform** (ครั้งแรก 5–20 นาที)
+3. **Keystore:** โปรเจคต์ตั้งให้เซ็นแอปด้วย `user12.keystore` ซึ่ง**ไม่อยู่ใน git** เลือกทางใดทางหนึ่ง
+   - **ทดสอบเอง (ง่ายสุด):** **Player Settings** → Android → **Publishing Settings** → **เอาติ๊ก Custom Keystore ออก**
+     ⚠️ อย่า commit `ProjectSettings/ProjectSettings.asset` ที่เปลี่ยนจากข้อนี้
+   - **ใช้ของทีม:** ขอ `user12.keystore` กับรหัสจากเพื่อน วางไว้ใน `CPR-Unity-Project/` แล้วใส่รหัสใน `.env` (คัดลอกจาก `.env.example`) Unity จะใส่ให้เองตอนเปิดโปรเจคต์
+4. **Run Device** → Refresh → เลือกแว่น (ชื่อประมาณ `Pico A8110`)
+5. กด **Build And Run**
+   - ถ้าถาม **Missing Project ID** กด **Yes** (แอปไม่ได้ใช้บริการออนไลน์ของ Unity)
+   - เซฟเป็น `Builds/CPR.apk` โดยโฟลเดอร์ `Builds` อยู่**ข้าง** `Assets` ไม่ใช่ข้างใน
+6. รอ 10–20 นาที Unity จะติดตั้งลงแว่นและเปิดแอปให้เอง
+
+ทางลัด: เมนู **CPR → Build PICO 4 APK** build ไฟล์ apk ให้ทีเดียว (ยังไม่ติดตั้งลงแว่น)
+
+### ติดตั้งไม่ผ่านเพราะแอปเก่าเซ็นคนละคีย์
+
+ถ้าขึ้น `INSTALL_FAILED_UPDATE_INCOMPATIBLE` ให้ลบแอปเก่าในแว่นก่อน แล้ว Build And Run ใหม่
+
+```bash
+/Applications/Unity/Hub/Editor/6000.3.23f1/PlaybackEngines/AndroidPlayer/SDK/platform-tools/adb uninstall com.TU.VRCPRTraining
+```
+
+หรือในแว่น: Library → แอป CPR → **⋯** → Uninstall
 
 ### ครั้งต่อไป
-- **แค่เปิดแอป (ไม่ได้แก้อะไร):** ไม่ต้องเสียบสาย ในแว่นไปที่ **Library → Unknown Sources** (บางเวอร์ชันชื่อ "Unknown") → เปิดแอป
-- **แก้โปรเจคต์แล้ว:** เสียบสาย → File → Build Profiles → **Build And Run** (ข้ามข้อ 3–6 ได้ เร็วกว่าครั้งแรกมาก)
 
-### ปุ่มทดสอบในแอปบนแว่น
-ตอน build ในหน้า Build Profiles มีช่อง **Development Build**
-- ติ๊ก → build เร็วกว่าเล็กน้อย และดู log ได้ละเอียด
-- ปุ่ม Manual / Auto / Mock ESP32 จะยังอยู่ในแอปไม่ว่าจะติ๊กหรือไม่ (ดูคำเตือนในหัวข้อ 10)
+- **แค่เปิดแอป:** ในแว่นไปที่ **Library → Unknown Sources** → แอป CPR (ไม่ต้องเสียบสาย)
+- **แก้โปรเจคต์แล้ว:** เสียบสาย → File → Build Profiles → **Build And Run** (ข้ามข้อ 2–4 ได้)
 
 ---
 
-## 10. ทดสอบครบวงจรบนแว่น
+## 8. ใช้งานบนแว่น
 
-**ลำดับการเปิดเครื่อง**
+**ลำดับเปิดเครื่อง**
 1. เปิด hotspot มือถือ
-2. เปิด ESP32 **โดยไม่แตะหุ่น** (รอ 3 วินาที)
+2. เสียบไฟ ESP32 **โดยไม่แตะหุ่น** 3 วินาที
 3. ใส่แว่น เช็กว่าต่อ hotspot ตัวเดียวกัน
 4. เปิดแอป
 
-**ในแอป**
-1. มองปุ่ม **ถัดไป** ค้าง 1 วินาที ผ่านขั้น 1–3
-2. ขั้น 4: คุกเข่าข้างหุ่น วางมือกลางหน้าอก แล้วกด
-3. เช็กตามตารางนี้
-
-| เช็ก | วิธีทดสอบ | ผ่านเมื่อ |
-|---|---|---|
-| ความลึกตรงกับที่กดจริง | กดลึกประมาณ 5 ซม. (วัดด้วยไม้บรรทัด) | จอแสดงใกล้ 5.0 ซม. |
-| จังหวะถูก | เปิด metronome 110 bpm ในมือถือ แล้วกดตาม | จอแสดงประมาณ 110 /นาที |
-| หน้าอกโจ้ยุบตาม | ก้มมองหุ่นในแว่น | ยุบพร้อมมือ |
-| ไม่ดีเลย์ | สังเกตตอนกด | ภาพขยับแทบพร้อมมือ |
-| ย้ายหน้าต่างได้ | จีบนิ้ว (โป้ง+ชี้) ที่แถบเล็กใต้จอใหญ่หรือจอเล็ก แล้วลาก | จอตามมือ |
-| จบเองตอนครบ 2 นาที | กดต่อเนื่องจนหมดเวลา | ขึ้นหน้าสรุปผล |
-| ลื่น อ่านง่าย | ใช้งานตามปกติ | ภาพไม่กระตุก ตัวหนังสืออ่านออก |
-
-> ⚠️ **ระหว่างใช้หุ่นจริง ห้ามมองปุ่ม Manual / Auto / Mock ESP32 ค้างไว้** ปุ่มพวกนี้สร้างข้อมูลปลอม จะปนกับข้อมูลจากหุ่นจนคะแนนเพี้ยน
-> แต่ถ้าวันพรีเซนต์หุ่นมีปัญหา ปุ่ม **Mock ESP32** ใช้สาธิตแทนได้
-
----
-
-## 11. วิธีใช้แอปในแว่น
+**ควบคุม**
 
 | ทำอะไร | ทำยังไง |
 |---|---|
-| กดปุ่ม | มองให้จุดกลางสายตาอยู่บนปุ่ม ค้าง 1 วินาที |
-| ย้ายจอใหญ่ / จอเล็ก | จีบนิ้วโป้งกับนิ้วชี้ที่ **แถบเล็กสีขาวใต้จอ** แล้วลากไปวาง จอจะหันหาผู้ใช้เอง |
-| ดูเกณฑ์การให้คะแนน | มองปุ่ม **i** มุมขวาบนของจอใหญ่ |
+| กดปุ่ม | มองให้จุดกลางสายตาอยู่บนปุ่ม ค้าง 1 วินาที หรือจีบนิ้วโป้งกับนิ้วชี้ |
+| ย้ายจอ | จีบนิ้วที่**แถบเล็กใต้จอ**แล้วลาก จอจะหันหาผู้ใช้เอง |
+| ตั้งศูนย์ความลึก | แอปตั้งให้เองตอนเข้าขั้น 4 ถ้าค่าไม่เริ่มที่ 0 ให้เอามือออกแล้วมองปุ่ม **ตั้งศูนย์** |
+| ดูเกณฑ์คะแนน | มองปุ่ม **i** มุมขวาบนจอใหญ่ |
+| ถ่ายรูป / อัดวิดีโอ | ปุ่มกล้อง / ปุ่มอัด บนแถบบนจอใหญ่ |
 | เริ่มใหม่ | หน้าสรุปผล มองปุ่ม **เริ่มใหม่** |
 
-**จอใหญ่ (Dashboard):** แสดงขั้นที่อยู่, คำแนะนำ, ตอนกดหน้าอกจะมีตัวเลข 4 ช่อง (ความลึก, จังหวะ, ปล่อยคืนสุด, CCF) สีเขียว = ดี, สีส้ม = ต้องปรับ, กราฟคลื่นการกด, และคำแนะนำสด
-**จอเล็ก (HUD):** อยู่ข้างหุ่น มีหลอดความลึกแบบสด + ตัวเลขความลึกและจังหวะ ไว้ดูตอนก้มกด
+**บนจอ**
+- **จอใหญ่:** ขั้นที่อยู่ คำแนะนำ และตอนกดหน้าอกมีเข็มจังหวะ หลอดความลึก ช่องปล่อยคืนสุดกับ CCF กราฟคลื่นการกด และแถบคำแนะนำสด (เช่น "กดเบาลง 6.3 → 6 ซม.")
+- **จอเล็ก:** อยู่ข้างหุ่น มีหลอดความลึกกับตัวเลขความลึกและจังหวะ ไว้ดูตอนก้มกด
+- สีเขียว = ดี, เหลือง/ส้ม = ต้องปรับ, แดง = หยุดกด
+
+**ไฟล์รูปและวิดีโอ** อยู่ในแว่นที่ `Pictures/VR_CPR` และ `Movies/VR_CPR` ดึงมาที่คอม (แว่นเสียบสายอยู่)
+
+```bash
+/Applications/Unity/Hub/Editor/6000.3.23f1/PlaybackEngines/AndroidPlayer/SDK/platform-tools/adb pull /sdcard/Movies/VR_CPR ~/Desktop/VR_CPR_Videos
+```
+
+วิดีโอที่อัดในแอปได้ประมาณ 7–8 เฟรม/วินาที ถ้าต้องการคลิปลื่นสำหรับนำเสนอ ใช้ปุ่มอัดหน้าจอของ PICO เอง
+
+> ⚠️ ระหว่างใช้หุ่นจริง **อย่ามองปุ่ม Manual / Auto / Mock ESP32 ค้าง** (แถบเครื่องมือผู้ทดสอบใต้จอ) ข้อมูลปลอมจะปนกับหุ่นจนคะแนนเพี้ยน
+> ถ้าวันนำเสนอหุ่นมีปัญหา ใช้ **Mock ESP32** สาธิตแทนได้
 
 ---
 
-## 12. แก้ปัญหา
+## 9. ThingsBoard: ส่งผลขึ้นเว็บ (ไม่บังคับ)
 
-### เปิดโปรเจคต์ / build ไม่ได้
+แอปส่งความลึก จังหวะ คะแนน และ CCF ขึ้น ThingsBoard ทุก 0.25 วินาที (เฉพาะตอนกดหน้าอก) ให้ผู้สอนดูบนคอมหรือมือถือได้
+**ไม่ใส่ token แอปก็ทำงานปกติ** แค่ไม่ส่งขึ้นเว็บ
+
+1. สมัครฟรีที่ https://thingsboard.cloud (หรือ https://eu.thingsboard.cloud)
+2. Entities → Devices → **+** สร้าง device เช่น `CPR-PICO` → เปิด device → **Copy access token**
+3. ใส่ token วิธีใดวิธีหนึ่ง
+   - คัดลอก `.env.example` เป็น `.env` (ข้าง `Assets`) แล้วแก้ `THINGSBOARD_DEVICE_TOKEN=...`
+     และแก้ `THINGSBOARD_HOST` ให้ตรงกับเว็บที่สมัคร (`https://thingsboard.cloud` หรือ `https://eu.thingsboard.cloud`)
+   - หรือสร้างไฟล์ `Assets/Resources/ThingsBoardToken.txt` ใส่ URL เต็ม
+     `https://thingsboard.cloud/api/v1/<token>/telemetry`
+     (ใส่ token อย่างเดียวได้ถ้าสมัครที่ `eu.thingsboard.cloud` เพราะแอปจะเติม host `eu.` ให้)
+4. เปิด Unity ใหม่ แล้ว build ลงแว่นใหม่
+5. ระหว่างกดหน้าอก เปิดแท็บ **Latest telemetry** ของ device ต้องเห็น `depth`, `bpm`, `score`, `ccf` ขยับ
+6. ทำกราฟ: Dashboards → สร้างใหม่ → เพิ่ม widget → เลือก device นี้
+
+`.env`, `ThingsBoardToken.txt` และ `thingsboard_config.json` อยู่ใน `.gitignore` **ห้าม commit token**
+
+---
+
+## 10. แก้ปัญหา
+
+### build / ติดตั้ง
 
 | อาการ | วิธีแก้ |
 |---|---|
-| build error เรื่อง keystore | หัวข้อ 9 ข้อ 5 |
-| ไม่มี Android ใน Build Profiles | ติดตั้ง Android Build Support (หัวข้อ 3) |
-| Build And Run ไม่เจอแว่น | ใช้สายที่ส่งข้อมูลได้, เปิด USB Debugging (หัวข้อ 8), กด Allow ในแว่น, ถอดเสียบใหม่ |
-| build ขึ้น error สีแดงใน Console | อ่านบรรทัดแรกของ error ส่วนใหญ่บอกตรงๆ ว่าขาดอะไร |
-| เปิดแอปในแว่นแล้วเห็น scene เก่า | Build Profiles → Scene List: `CPR_Office` ต้องติ๊กและอยู่บนสุด |
+| `Can not sign the application` / error เรื่อง keystore | หัวข้อ 7 ข้อ 3 |
+| Gradle ล้มด้วย `VerifyException` (`mergeReleaseJavaResource`) | Mac ตั้งภาษาไทย: หัวข้อ 7 "ก่อน build" |
+| `No space left on device` | ดิสก์ว่างไม่พอ เคลียร์ให้ว่าง 8 GB ลบ `Library/Bee` แล้ว build ใหม่ |
+| `Could not download ... dl.google.com` | เน็ตหลุดตอน Gradle โหลดไฟล์ ต่อเน็ตแล้ว build ใหม่ |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | หัวข้อ 7 "ติดตั้งไม่ผ่าน" |
+| ไม่มี Android ใน Build Profiles | ติดตั้ง Android Build Support (หัวข้อ 2) |
+| Build And Run ไม่เจอแว่น | สายต้องส่งข้อมูลได้, เปิด USB Debugging, กด Allow ในแว่น, ถอดเสียบใหม่ |
+| build ได้แอป Mac แทน apk | ยังไม่ได้ Switch Platform เป็น Android (หัวข้อ 7 ข้อ 2) |
 
 ### แอปเปิดได้แต่ไม่มีข้อมูลจากหุ่น
 
-ดู log ของแว่นจากคอม (แว่นต้องเสียบสายอยู่) เปิด Terminal แล้วพิมพ์:
+ดู log ของแว่น (เสียบสายอยู่)
 
-- Mac:
-  ```bash
-  /Applications/Unity/Hub/Editor/6000.3.23f1/PlaybackEngines/AndroidPlayer/SDK/platform-tools/adb logcat -s Unity
-  ```
-- Windows:
-  ```
-  "C:\Program Files\Unity\Hub\Editor\6000.3.23f1\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe" logcat -s Unity
-  ```
+```bash
+# Mac
+/Applications/Unity/Hub/Editor/6000.3.23f1/PlaybackEngines/AndroidPlayer/SDK/platform-tools/adb logcat -s Unity
+# Windows
+"C:\Program Files\Unity\Hub\Editor\6000.3.23f1\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe" logcat -s Unity
+```
 
-หยุดด้วย `Ctrl+C`
-
-| อาการใน log | สาเหตุ / วิธีแก้ |
+| อาการ | สาเหตุ / วิธีแก้ |
 |---|---|
-| มี `UDP Socket opened on port 8055` แต่ไม่มี `[ESP32 Live]` | ข้อมูลไม่ถึงแว่น: เช็กว่าแว่นกับ ESP32 ต่อ hotspot ตัวเดียวกัน, ถ้ายังไม่ได้ให้เปลี่ยน `TARGET_IP` ใน `secrets.h` จาก `255.255.255.255` เป็น **IP ของแว่น** (หัวข้อ 8) แล้ว upload ใหม่ (บาง hotspot กรอง broadcast ทิ้ง) |
-| มี `[ESP32 Live]` แต่ความลึกเพี้ยน / ไม่กลับ 0 | ถอดไฟ ESP32 แล้วเสียบใหม่โดยไม่แตะหุ่น |
-| `Loss:` ใน log เพิ่มเร็ว | สัญญาณอ่อน วางมือถือ hotspot ใกล้หุ่นกับแว่นขึ้น |
-| `[ThingsBoard] ... 401` หรือ `ยังไม่ได้ใส่ token` | ไม่เกี่ยวกับหุ่น ดูหัวข้อ 13 |
-
-> IP ของแว่นอาจเปลี่ยนทุกครั้งที่ต่อ Wi-Fi ใหม่ ถ้าตั้ง `TARGET_IP` เป็น IP แว่น ต้องเช็กทุกครั้งก่อนใช้
-
----
-
-## 13. ThingsBoard: ส่งผลขึ้นเว็บ (ไม่บังคับ)
-
-ThingsBoard เป็นเว็บ IoT ที่แอปส่งความลึก จังหวะ คะแนน และ CCF ขึ้นไปทุก 0.25 วินาที (เฉพาะตอนกดหน้าอก)
-ให้คนที่ไม่ได้ใส่แว่น เช่น ผู้สอน ดูผลบนคอมหรือมือถือได้ **ถ้าไม่ใส่ token แอปยังทำงานปกติ แค่ไม่ส่งขึ้นเว็บ**
-
-1. สมัครฟรีที่ https://eu.thingsboard.cloud
-2. Entities → Devices → **+** สร้าง device เช่น `CPR-PICO`
-3. กดเปิด device → **Copy access token**
-4. ในโฟลเดอร์ `CPR-Unity-Project/` คัดลอก `.env.example` เป็นไฟล์ชื่อ `.env` แล้วแก้บรรทัด
-   ```
-   THINGSBOARD_DEVICE_TOKEN=วาง token ตรงนี้
-   ```
-   ถ้าสมัครที่ `thingsboard.cloud` (ไม่มี `eu.`) ให้แก้ `THINGSBOARD_HOST` ด้วย
-5. เปิด Unity ใหม่ Unity จะสร้าง `Assets/Resources/thingsboard_config.json` จาก `.env` ให้เอง แล้ว Build ลงแว่นใหม่ (หัวข้อ 9)
-6. ทดสอบ: ในขั้นกดหน้าอก ไปดูแท็บ **Latest telemetry** ของ device บนเว็บ ต้องเห็นค่าความลึก จังหวะ คะแนน CCF ขยับ
-7. ทำกราฟ: Dashboards → สร้างใหม่ → เพิ่ม widget → เลือก device นี้
-
-ข้อควรรู้
-- `.env` และ `thingsboard_config.json` อยู่ใน `.gitignore` ไม่หลุดขึ้น git แต่ละคนใส่ token ของตัวเองในเครื่อง
-- ยังใช้วิธีเก่าได้: วาง token ในไฟล์ `Assets/Resources/ThingsBoardToken.txt`
-- ไม่ใส่ token → Console ขึ้นเตือน `[ThingsBoard] ยังไม่ได้ตั้งค่า serverUrl` แล้วข้ามการส่ง แอปทำงานปกติ
+| มี `UDP Socket opened on port 8055` แต่ไม่มี `[ESP32 Live]` | ESP32 ไม่ได้ส่ง: ดู Serial Monitor ของ ESP32 (เช่น `VL53L1X init failed` = สายเซนเซอร์หลวม) หรือแว่นกับ ESP32 อยู่คนละ Wi-Fi ถ้ายังไม่ได้ ใส่ IP แว่นใน `TARGET_IP` ของ `secrets.h` แล้ว upload ใหม่ (hotspot บางรุ่นกรอง broadcast) |
+| เข้าขั้น 4 แล้วความลึกไม่เริ่มที่ 0 | เอามือออกจากหุ่น แล้วมองปุ่ม **ตั้งศูนย์** |
+| กดสุดแล้วความลึกไม่ถึง 5 ซม. | หุ่นยุบได้ไม่ถึง ตั้ง **Depth Scale Multiplier** ของ `ESP32Receiver` ใน scene เป็น 6 ÷ ระยะที่ยุบได้สุด (ค่าปัจจุบัน 1 = ความลึกจริง) |
+| `Loss:` ใน log เพิ่มเร็ว | สัญญาณอ่อน วาง hotspot ใกล้หุ่นกับแว่นขึ้น |
+| `[ThingsBoard] ... 401` | token ผิด หรือ host ไม่ตรงกับเว็บที่สมัคร (หัวข้อ 9) |
 
 ---
 
-## 14. สำหรับคนพัฒนาต่อ
+## 11. สำหรับคนพัฒนาต่อ
 
-**ไฟล์สำคัญ**
+### ไฟล์สำคัญ
+
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `Assets/Scenes/CPR_Office.unity` | scene หลัก |
-| `Assets/Scripts/CPRLogicManager.cs` | ตรวจจับการกด คิดคะแนน CCF จังหวะ (หัวใจของระบบ) |
-| `Assets/Scripts/ThingsBoardBridge.cs` | ส่งข้อมูลขึ้น ThingsBoard |
-| `Assets/Tests/` | เทสต์ของการคิดคะแนน (Window → General → Test Runner → EditMode → Run All) |
-| `Assets/Scripts/CPRScenarioController.cs` | ลำดับ 5 ขั้น ปุ่มถัดไป หน้าคำอธิบายเกณฑ์ |
-| `Assets/Scripts/ESP32Receiver.cs` | รับ UDP จาก ESP32 |
-| `Assets/Scripts/CPRSensorSimulator.cs` / `ESP32MockSender.cs` | ปุ่ม Auto / Manual / Mock ESP32 สำหรับทดสอบไม่ใช้หุ่น |
-| `Assets/Scripts/CPRDashboardView.cs` | อัปเดตจอใหญ่และจอเล็ก (ภาษาไทย) |
-| `Assets/Scripts/GrabbableWindow.cs` | ทำให้จอจับย้ายด้วยการจีบนิ้วได้ |
-| `Assets/Scripts/VRHandTrackingController.cs`, `VRButtonRaycaster.cs`, `VRControllerVisualSync.cs` | hand tracking และกดปุ่มด้วยมือ / controller |
-| `Assets/Scripts/VRScreenshotCapture.cs`, `VRVideoRecorder.cs` | ถ่ายรูป / อัดวิดีโอในแว่น |
-| `Assets/Editor/EnvConfigSync.cs` | อ่าน `.env` (ThingsBoard token, keystore) ใส่ให้ Unity เอง |
-| `Assets/Editor/CPROfficeBuilder.cs` | สร้างห้องออฟฟิศและ UI ใหม่ทั้งหมด |
+| `Assets/Scenes/CPR_Office.unity` | scene เดียวของแอป |
+| `Assets/Scripts/CPRLogicManager.cs` | หัวใจของระบบ: ตรวจจับการกด คิดความลึก จังหวะ ปล่อยคืนสุด CCF คะแนน |
+| `Assets/Scripts/CPRScenarioController.cs` | ลำดับ 5 ขั้น ปุ่มถัดไป ตั้งศูนย์ ถ่ายรูป หน้าคำอธิบาย |
+| `Assets/Scripts/CPRDashboardView.cs` | อัปเดตจอใหญ่และจอเล็ก (ข้อความภาษาไทยทั้งหมดอยู่ที่นี่) |
+| `Assets/Scripts/ESP32Receiver.cs` | รับ UDP จาก ESP32 แปลงเวลาของบอร์ดเป็นเวลาของ Unity |
+| `Assets/Scripts/ESP32MockSender.cs`, `CPRSensorSimulator.cs` | ปุ่ม Mock ESP32 / Auto / Manual สำหรับทดสอบโดยไม่มีหุ่น |
+| `Assets/Scripts/ThingsBoardBridge.cs` | ส่งข้อมูลขึ้น ThingsBoard (ทีละไม่เกิน 20 จุด ลองซ้ำเมื่อ server ตอบ 500/429) |
+| `Assets/Scripts/UIGraphRenderer.cs` | กราฟคลื่นการกด |
+| `Assets/Scripts/ThaiLineBreaker.cs` | ตัดคำภาษาไทยไม่ให้ขึ้นบรรทัดใหม่กลางคำ |
+| `Assets/Scripts/HumanChestCompressor.cs` | ทำให้หน้าอกหุ่นเสมือนยุบตามความลึก |
+| `Assets/Scripts/GrabbableWindow.cs` | จับย้ายจอด้วยการจีบนิ้ว |
+| `Assets/Scripts/VRHandTrackingController.cs`, `VRButtonRaycaster.cs`, `VRGazeClicker.cs`, `VRControllerVisualSync.cs` | hand tracking การมองกดปุ่ม และ controller |
+| `Assets/Scripts/VRScreenshotCapture.cs`, `VRVideoRecorder.cs`, `VRCaptureUtility.cs` | ถ่ายรูป / อัดวิดีโอในแว่น |
+| `Assets/Editor/CPROfficeBuilder.cs` | เมนู CPR สร้างห้องและจอใหม่ทั้งหมด |
+| `Assets/Editor/EnvConfigSync.cs` | อ่าน `.env` (ThingsBoard, keystore) ใส่ให้ Unity เอง |
+| `Assets/Tests/` | เทสต์ EditMode ของการคิดคะแนน การรับ UDP และ ThingsBoard |
 | `Assets/nappin/` | โมเดลเฟอร์นิเจอร์ (Office Essentials Pack, ฟรีจาก Asset Store) |
 | `Assets/Fonts/` | ฟอนต์ IBM Plex Sans Thai (OFL) |
 
-**เมนูช่วยสร้าง** (แถบเมนูบนสุดของ Unity → **CPR**)
-- **Build Office Room** — สร้างห้อง เฟอร์นิเจอร์ หน้าต่าง ประตู แสง ใหม่ทั้งหมด
-- **Build Dashboard UI** — สร้างจอใหญ่และจอเล็กใหม่ทั้งหมด
-- **Integrate VR Features into CPR_Office** — ใส่ระบบ hand tracking / ปุ่ม controller / ถ่ายรูป-อัดวิดีโอ ลง scene
-- **Build PICO 4 APK** — build `.apk` ทีเดียว (อ่าน `.env` ให้ก่อน)
-- ถ้าแก้ตำแหน่ง/ขนาดในโค้ด builder แล้วกดเมนูนี้ซ้ำ ค่าที่ลากแก้ด้วยมือใน scene จะถูกเขียนทับ
+### เมนู CPR (แถบเมนูบนสุดของ Unity)
 
-**ข้อควรระวัง**
-- อย่า commit `secrets.h` (ESP32), `.env`, `*.keystore`, `ThingsBoardToken.txt` และไฟล์ `.apk`
-- ย้ายหรือเปลี่ยนชื่อ script ให้ทำใน Unity (Project window) เท่านั้น ถ้าย้ายด้วย Finder ไฟล์ `.meta` อาจหลุด แล้ว scene จะขึ้น Missing Script
-- เกณฑ์คะแนนอยู่ที่ component `CPRLogicManager` บน `CPRManager` ใน scene: ลึก 5–6 ซม., 100–120 ครั้ง/นาที, หยุดเกิน 2 วินาทีหัก 5 คะแนน, CCF เป้า 80%
-- ปุ่ม Auto / Manual / Mock ESP32 ยังอยู่ในแอปที่ build ขึ้นแว่นด้วย ใช้เป็นแผนสำรองตอนหุ่นมีปัญหาได้ แต่คะแนนจากปุ่มพวกนี้ไม่ใช่ของคนกดจริง
+| เมนู | ทำอะไร |
+|---|---|
+| **Build Office Room** | สร้างห้อง เฟอร์นิเจอร์ แสง ใหม่ทั้งหมด |
+| **Build Dashboard UI** | สร้างจอใหญ่และจอเล็กใหม่ทั้งหมด |
+| **Integrate VR Features into CPR_Office** | ใส่ hand tracking ปุ่ม controller ถ่ายรูป-อัดวิดีโอ และตั้ง Build Settings |
+| **Build PICO 4 APK** | build `.apk` ทีเดียว |
+
+เมนูพวกนี้เขียนทับ scene ค่าที่ลากแก้ด้วยมือใน scene จะหาย ถ้าจะแก้ตำแหน่งหรือขนาดให้แก้ในโค้ด builder แล้วกดเมนูซ้ำ
+
+### รันเทสต์
+
+Window → General → **Test Runner** → **EditMode** → **Run All** (ต้องผ่านทั้งหมด)
+
+### ค่าที่ปรับได้ (component บน GameObject ใน scene)
+
+| ค่า | อยู่ที่ | ค่าปัจจุบัน |
+|---|---|---|
+| ความลึกที่ดี | `CPRLogicManager` (`goodDepthMin/Max`) | 5–6 ซม. |
+| จังหวะที่ดี | `CPRLogicManager` (`targetBpmMin/Max`) | 100–120 ครั้ง/นาที |
+| ถือว่าหยุดกด | `CPRLogicManager` (`pauseThresholdSeconds`, `pausePenalty`) | เกิน 2 วินาที หัก 5 คะแนน |
+| เวลากดหน้าอก | `CPRLogicManager` (`cprCycleDuration`) | 120 วินาที |
+| ตัวคูณความลึก | `ESP32Receiver` (`depthScaleMultiplier`) | 1 (ความลึกจริง) |
+| พอร์ต UDP | `ESP32Receiver` (`listenPort`) | 8055 |
+
+### ข้อควรระวัง
+
+- **ห้าม commit:** `secrets.h` (ESP32), `.env`, `*.keystore`, `ThingsBoardToken.txt`, `Builds/`, ไฟล์ `.apk`
+  และ `ProjectSettings/ProjectSettings.asset` ที่เปลี่ยนเพราะเอาติ๊ก Custom Keystore ออก
+- ย้ายหรือเปลี่ยนชื่อไฟล์ใน `Assets/` ให้ทำใน Unity (หน้าต่าง Project) เท่านั้น ถ้าทำใน Finder ไฟล์ `.meta` อาจหลุด scene จะขึ้น Missing Script
+- ปุ่ม Auto / Manual / Mock ESP32 ติดไปกับแอปบนแว่นด้วย ใช้เป็นแผนสำรองได้ แต่คะแนนจากปุ่มพวกนี้ไม่ใช่ของคนกดจริง

@@ -634,7 +634,6 @@ public static class CPROfficeBuilder
     public static void IntegrateVRFeaturesIntoOfficeScene()
     {
         const string officeScenePath = "Assets/Scenes/CPR_Office.unity";
-        const string sampleScenePath = "Assets/Scenes/SampleScene.unity";
 
         var scene = EditorSceneManager.OpenScene(officeScenePath, OpenSceneMode.Single);
         regular = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontDir + "IBMPlexSansThai-Regular SDF.asset");
@@ -857,7 +856,7 @@ public static class CPROfficeBuilder
             // 6. Camera-attached canvas for the screenshot toast and REC badge (no mini-HUD)
             BuildCameraHudCanvas(mainCamGo.transform);
 
-            // 7. Wire ESP32Receiver (both Dashboard graph and Camera HUD + 1.6x physical manikin depth scaling)
+            // 7. Wire ESP32Receiver (both Dashboard graph and real depth from the ESP32)
             if (receiver != null)
             {
                 receiver.cprManager = cprLogic;
@@ -866,7 +865,7 @@ public static class CPROfficeBuilder
                 receiver.hudDepthText = null;
                 receiver.hudBpmText = null;
                 receiver.listenPort = 8055;
-                receiver.depthScaleMultiplier = 1.6f;
+                receiver.depthScaleMultiplier = 1f;
                 EditorUtility.SetDirty(receiver);
             }
 
@@ -898,19 +897,13 @@ public static class CPROfficeBuilder
             }
         }
 
-        // 9. Ensure ONLY CPR_Office is enabled in Build Settings (SampleScene kept disabled as fallback)
-        var buildScenes = new System.Collections.Generic.List<EditorBuildSettingsScene>
-        {
-            new EditorBuildSettingsScene(officeScenePath, true)
-        };
-        if (File.Exists(sampleScenePath))
-            buildScenes.Add(new EditorBuildSettingsScene(sampleScenePath, false));
-        EditorBuildSettings.scenes = buildScenes.ToArray();
+        // 9. CPR_Office is the only scene in the build
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(officeScenePath, true) };
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         AssetDatabase.SaveAssets();
-        Debug.Log("[CPROfficeBuilder] Integrated VR Hand Tracking, PICO 4 Controllers, stereo-aligned GazeReticle, locked UI windows, Camera HUD, Capture/Record, Calibrate, and 1.6x depth scaling into CPR_Office.unity.");
+        Debug.Log("[CPROfficeBuilder] Integrated VR Hand Tracking, PICO 4 Controllers, stereo-aligned GazeReticle, locked UI windows, Camera HUD, Capture/Record and Calibrate into CPR_Office.unity.");
     }
 
     static void LockFloatingWindow(GameObject windowGo, float minY)

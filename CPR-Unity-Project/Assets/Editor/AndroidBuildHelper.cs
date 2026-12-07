@@ -24,7 +24,7 @@ namespace CPR.Editor
             string[] scenes = GetEnabledBuildScenes();
             if (scenes.Length == 0)
             {
-                scenes = new[] { "Assets/Scenes/SampleScene.unity" };
+                scenes = new[] { "Assets/Scenes/CPR_Office.unity" };
             }
 
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)

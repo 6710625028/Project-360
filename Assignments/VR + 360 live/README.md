@@ -10,12 +10,12 @@
      [✔] OpenJDK (กดลูกศรหน้า Android ลงมาเพื่อติ๊ก)
    *หมายเหตุ: ถ้าไม่ลง SDK/NDK จะคอมไพล์โปรเจกต์ลงแว่น Pico 4 ไม่ได้เด็ดขาด*
 
-2. ติดตั้ง Library ของ Python (เปิด CMD พิมพ์คำสั่งนี้):
-   pip install flask opencv-python numpy
+2. ติดตั้ง Library ของ Python (เปิด CMD ในโฟลเดอร์นี้ แล้วพิมพ์คำสั่งนี้):
+   pip install -r requirements.txt
    หรือ
-   python -m pip install flask opencv-python numpy
+   python -m pip install -r requirements.txt
    หรือ
-   py -m pip install flask opencv-python numpy
+   py -m pip install -r requirements.txt
 
 
 [ขั้นตอนที่ 2: วิธีเปิดโปรเจกต์จาก 3 โฟลเดอร์ (Assets, Packages, ProjectSettings)]

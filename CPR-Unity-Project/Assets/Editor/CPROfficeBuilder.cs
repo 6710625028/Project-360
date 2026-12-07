@@ -634,7 +634,6 @@ public static class CPROfficeBuilder
     public static void IntegrateVRFeaturesIntoOfficeScene()
     {
         const string officeScenePath = "Assets/Scenes/CPR_Office.unity";
-        const string sampleScenePath = "Assets/Scenes/SampleScene.unity";
 
         var scene = EditorSceneManager.OpenScene(officeScenePath, OpenSceneMode.Single);
         regular = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontDir + "IBMPlexSansThai-Regular SDF.asset");
@@ -898,14 +897,8 @@ public static class CPROfficeBuilder
             }
         }
 
-        // 9. Ensure ONLY CPR_Office is enabled in Build Settings (SampleScene kept disabled as fallback)
-        var buildScenes = new System.Collections.Generic.List<EditorBuildSettingsScene>
-        {
-            new EditorBuildSettingsScene(officeScenePath, true)
-        };
-        if (File.Exists(sampleScenePath))
-            buildScenes.Add(new EditorBuildSettingsScene(sampleScenePath, false));
-        EditorBuildSettings.scenes = buildScenes.ToArray();
+        // 9. CPR_Office is the only scene in the build
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(officeScenePath, true) };
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
